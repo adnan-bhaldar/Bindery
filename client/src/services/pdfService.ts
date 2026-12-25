@@ -304,7 +304,7 @@ export class PDFService {
                     if (ty < 20) break
                     await drawText(pdfPage, line.slice(0, 120), {
                         x: 10, y: ty, size: 1,
-                        color: rgb(1, 1, 1), opacity: 0.01, invisible: true,
+                        color: rgb(1, 1, 1), opacity: 0.01,
                     })
                     ty -= 10
                 }
