@@ -1,24 +1,69 @@
-import { StandardFonts, type PDFDocument, type PDFFont } from 'pdf-lib'
+import {
+    StandardFonts, PDFHexString, beginText, endText, popGraphicsState, pushGraphicsState,
+    rotateAndSkewTextRadiansAndTranslate, setFillingColor, setFontAndSize, setGraphicsState, showText,
+    type Color, type PDFDocument, type PDFFont, type PDFName, type PDFPage,
+} from 'pdf-lib'
 import devanagariUrl from '@expo-google-fonts/noto-sans-devanagari/400Regular/NotoSansDevanagari_400Regular.ttf?url'
 
-// pdf-lib's built-in Helvetica only covers Western European characters, and
-// drawText() throws on anything else. This picks a font that can draw the text
-// (Helvetica, or Noto Sans Devanagari for Hindi and Marathi) and drops any
-// character neither can draw, so one odd symbol can't fail a whole export.
+// pdf-lib's built-in Helvetica only covers Western European characters, so
+// Hindi and Marathi need Noto Sans Devanagari. Mixed text is split into runs,
+// each drawn with a font that has its characters; only characters neither font
+// has are dropped. Visible Devanagari is also positioned glyph by glyph, because
+// pdf-lib's drawText() ignores the offsets that move vowel marks into place.
+
+/** The part of a fontkit font used here: turns text into positioned glyphs. */
+interface Shaper {
+    unitsPerEm: number
+    layout(text: string): {
+        glyphs: unknown[]
+        positions: Array<{ xAdvance: number; xOffset: number; yOffset: number }>
+    }
+}
 
 interface LoadedFont {
     font: PDFFont
     supported: Set<number>
+    shaper?: Shaper // set for Devanagari only
 }
 
-const withCharacterSet = (font: PDFFont): LoadedFont => ({ font, supported: new Set(font.getCharacterSet()) })
+interface DrawTextOptions {
+    x: number
+    y: number
+    size: number
+    color: Color
+    opacity: number
+    rotate?: number // degrees, counter-clockwise
+    // For the OCR layer: nobody sees it, and writing each run as one string keeps
+    // words intact for search and copy, so skip glyph-by-glyph positioning
+    invisible?: boolean
+}
+
+const withCharacterSet = (font: PDFFont, shaper?: Shaper): LoadedFont =>
+    ({ font, shaper, supported: new Set(font.getCharacterSet()) })
 
 const canDraw = ({ supported }: LoadedFont, char: string) => supported.has(char.codePointAt(0)!)
 
+/** Groups neighbouring characters that use the same font, trying `fonts` in order. */
+function splitIntoRuns(chars: string[], fonts: LoadedFont[]) {
+    const runs: Array<{ text: string; loaded: LoadedFont }> = []
+    for (const char of chars) {
+        const loaded = fonts.find(f => canDraw(f, char))
+        if (!loaded) continue
+        const last = runs.at(-1)
+        if (last?.loaded === loaded) last.text += char
+        else runs.push({ text: char, loaded })
+    }
+    return runs
+}
+
 /** Create one per PDF document, so each font is embedded at most once. */
-export function createTextPreparer(pdfDoc: PDFDocument) {
+export function createTextDrawer(pdfDoc: PDFDocument) {
     let latin: Promise<LoadedFont> | undefined
     let devanagari: Promise<LoadedFont | null> | undefined
+
+    // Names under which each page refers to its fonts and opacity settings
+    const fontKeys = new WeakMap<PDFPage, Map<PDFFont, PDFName>>()
+    const opacityKeys = new WeakMap<PDFPage, Map<number, PDFName>>()
 
     async function loadDevanagari(): Promise<LoadedFont | null> {
         try {
@@ -28,25 +73,86 @@ export function createTextPreparer(pdfDoc: PDFDocument) {
                 fetch(devanagariUrl),
             ])
             if (!response.ok) throw new Error(`Font request failed: ${response.status}`)
+            const bytes = new Uint8Array(await response.arrayBuffer())
             pdfDoc.registerFontkit(fontkit)
-            return withCharacterSet(await pdfDoc.embedFont(await response.arrayBuffer(), { subset: true }))
+            const font = await pdfDoc.embedFont(bytes, { subset: true })
+            return withCharacterSet(font, fontkit.create(bytes) as unknown as Shaper)
         } catch (err) {
             console.warn('[PDF] Could not load the Devanagari font', err)
             return null
         }
     }
 
-    return async function prepareText(raw: string): Promise<{ text: string; font: PDFFont }> {
+    function fontKey(page: PDFPage, font: PDFFont) {
+        const keys = fontKeys.get(page) ?? new Map<PDFFont, PDFName>()
+        fontKeys.set(page, keys)
+        const key = keys.get(font) ?? page.node.newFontDictionary(font.name, font.ref)
+        keys.set(font, key)
+        return key
+    }
+
+    function opacityKey(page: PDFPage, opacity: number) {
+        const keys = opacityKeys.get(page) ?? new Map<number, PDFName>()
+        opacityKeys.set(page, keys)
+        const key = keys.get(opacity)
+            ?? page.node.newExtGState('GS', pdfDoc.context.obj({ Type: 'ExtGState', ca: opacity }))
+        keys.set(opacity, key)
+        return key
+    }
+
+    return async function drawText(page: PDFPage, raw: string, options: DrawTextOptions) {
+        const { x, y, size, color, opacity, rotate = 0, invisible = false } = options
         const chars = Array.from(raw.replace(/\s+/g, ' '))
 
-        latin ??= pdfDoc.embedFont(StandardFonts.Helvetica).then(withCharacterSet)
-        let chosen = await latin
+        latin ??= pdfDoc.embedFont(StandardFonts.Helvetica).then(font => withCharacterSet(font))
+        let fonts = [await latin]
 
-        if (!chars.every(c => canDraw(chosen, c))) {
+        // Text Helvetica can't fully draw: prefer Devanagari, keep Helvetica as backup
+        if (!chars.every(c => canDraw(fonts[0], c))) {
             devanagari ??= loadDevanagari()
-            chosen = (await devanagari) ?? chosen
+            const loaded = await devanagari
+            if (loaded) fonts = [loaded, ...fonts]
         }
 
-        return { font: chosen.font, text: chars.filter(c => canDraw(chosen, c)).join('') }
+        const angle = (rotate * Math.PI) / 180
+        const cos = Math.cos(angle)
+        const sin = Math.sin(angle)
+        let pen = 0 // distance travelled along the baseline
+
+        page.pushOperators(
+            pushGraphicsState(),
+            setGraphicsState(opacityKey(page, opacity)),
+            setFillingColor(color),
+            beginText(),
+        )
+
+        for (const { text, loaded: { font, shaper } } of splitIntoRuns(chars, fonts)) {
+            const key = fontKey(page, font)
+            const hex = font.encodeText(text).asString()
+            page.pushOperators(setFontAndSize(key, size))
+
+            // Writes glyphs `along` the baseline and `up` from it, following the rotation
+            const show = (codes: string, along: number, up: number) => page.pushOperators(
+                rotateAndSkewTextRadiansAndTranslate(
+                    angle, 0, 0, x + along * cos - up * sin, y + along * sin + up * cos,
+                ),
+                showText(PDFHexString.of(codes)),
+            )
+
+            if (!shaper || invisible) {
+                show(hex, pen, 0)
+                pen += font.widthOfTextAtSize(text, size)
+                continue
+            }
+
+            const scale = size / shaper.unitsPerEm
+            // encodeText() writes 4 hex digits per glyph, in the same order as layout()
+            shaper.layout(text).positions.forEach(({ xAdvance, xOffset, yOffset }, i) => {
+                show(hex.slice(i * 4, i * 4 + 4), pen + xOffset * scale, yOffset * scale)
+                pen += xAdvance * scale
+            })
+        }
+
+        page.pushOperators(endText(), popGraphicsState())
     }
 }
