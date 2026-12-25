@@ -60,7 +60,7 @@ Every page can be tuned independently — Image Fit (`Fit` / `Fill` / `Original`
 
 ### 🔎 On-Device OCR
 
-Extract text in English, Hindi, or Marathi (or let it auto-detect), then select or copy it straight from the properties panel. Recognition happens in a Web Worker on your machine — nothing is sent anywhere.
+Extract English text from your pages, then select or copy it straight from the properties panel. Recognition happens in a Web Worker on your machine — nothing is sent anywhere.
 
 ### 💾 Built to Protect Your Work
 

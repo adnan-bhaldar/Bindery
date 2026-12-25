@@ -83,7 +83,9 @@ class OCRService {
     }
 
     private async runJob(i: number, job: PendingJob) {
-        const lang = job.req.language === 'auto' ? 'eng' : job.req.language
+        // Only English for now. This also covers a language saved by an older
+        // version or synced from another device
+        const lang = 'eng'
         let url: string | null = null
         try {
             const worker = await this.ensureWorker(i, lang)

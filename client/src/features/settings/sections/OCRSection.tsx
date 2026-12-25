@@ -21,7 +21,7 @@ const OCRSection = memo(() => {
             <Card title="Language" icon={Languages}>
                 <CardRow id="setting-ocr-language" label="OCR language" desc="Primary language for text recognition" last>
                     <SelectRow
-                        value={settings.ocrLanguage}
+                        value={settings.ocrLanguage in OCR_LANGUAGE_LABELS ? settings.ocrLanguage : 'eng'}
                         options={Object.entries(OCR_LANGUAGE_LABELS).map(([value, label]) => ({ value, label }))}
                         onChange={v => updateSetting('ocrLanguage', v as AppSettings['ocrLanguage'])}
                     />

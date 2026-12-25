@@ -1,7 +1,16 @@
-import { PDFDocument, degrees, rgb, StandardFonts } from 'pdf-lib'
+import { PDFDocument, degrees, rgb, StandardFonts, type PDFFont } from 'pdf-lib'
 import type { Page, ExportOptions, ExportProgress, PageSize } from '@/types'
 import { PAGE_SIZES, MARGIN_SIZES } from '@/constants'
-import { createTextDrawer } from '@/lib/pdfText'
+
+// drawText() throws on characters the built-in font lacks, failing the whole
+// export. Spell out what can be (the "fi" ligature becomes "fi"), drop the rest.
+function toDrawable(text: string, font: PDFFont) {
+    const supported = new Set(font.getCharacterSet())
+    const isSupported = (c: string) => supported.has(c.codePointAt(0)!)
+    return Array.from(text.replace(/\s+/g, ' '))
+        .flatMap(c => isSupported(c) ? [c] : Array.from(c.normalize('NFKC')).filter(isSupported))
+        .join('')
+}
 
 export type ProgressCallback = (p: ExportProgress) => void
 
@@ -138,10 +147,9 @@ export class PDFService {
         const total = pages.length
         onProgress?.({ stage: 'preparing', current: 0, total, message: 'Preparing pages…' })
 
-        const helvetica = preset.pageNumbers
+        const helvetica = preset.pageNumbers || preset.watermark
             ? await pdfDoc.embedFont(StandardFonts.Helvetica)
             : null
-        const drawText = createTextDrawer(pdfDoc)
 
         for (let i = 0; i < pages.length; i++) {
             const page = pages[i]
@@ -267,15 +275,16 @@ export class PDFService {
             })
 
             // Watermark
-            if (preset.watermark) {
+            if (preset.watermark && helvetica) {
                 const wm = preset.watermark
                 const [r, g, b] = hexToRgb(wm.color || '#888888')
-                await drawText(pdfPage, wm.text, {
+                pdfPage.drawText(toDrawable(wm.text, helvetica), {
                     x: pgW / 2, y: pgH / 2,
                     size: wm.fontSize || 48,
+                    font: helvetica,
                     color: rgb(r, g, b),
                     opacity: wm.opacity || 0.15,
-                    rotate: wm.rotation || -45,
+                    rotate: degrees(wm.rotation || -45),
                 })
             }
 
@@ -298,12 +307,13 @@ export class PDFService {
 
             // Invisible OCR text layer
             if (preset.includeOcr && page.ocrText?.trim()) {
+                const ocrFont = await pdfDoc.embedFont(StandardFonts.Helvetica)
                 const lines = page.ocrText.split('\n').filter(l => l.trim())
                 let ty = pgH - 20
                 for (const line of lines.slice(0, 60)) {
                     if (ty < 20) break
-                    await drawText(pdfPage, line.slice(0, 120), {
-                        x: 10, y: ty, size: 1,
+                    pdfPage.drawText(toDrawable(line.slice(0, 120), ocrFont), {
+                        x: 10, y: ty, size: 1, font: ocrFont,
                         color: rgb(1, 1, 1), opacity: 0.01,
                     })
                     ty -= 10

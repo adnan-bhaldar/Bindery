@@ -13,8 +13,8 @@ export const CHANGELOG: ChangelogEntry[] = [
         version: '2.8.0',
         highlights: [
             'Switching themes now animates, with the new theme spreading from where you click',
-            'The animation is skipped when Reduce motion is on',
-            'Fixed: exporting a PDF with Hindi or Marathi OCR text or watermarks no longer fails',
+            'Hindi and Marathi OCR are removed for now',
+            'Fixed: unusual characters no longer make a PDF export fail',
         ],
     },
 ]

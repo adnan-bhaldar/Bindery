@@ -145,8 +145,6 @@ export const SHORTCUTS = {
 
 export const OCR_LANGUAGE_LABELS: Record<string, string> = {
     eng: 'English',
-    hin: 'Hindi',
-    mar: 'Marathi',
     auto: 'Auto Detect',
 }
 
