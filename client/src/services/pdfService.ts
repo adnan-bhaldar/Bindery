@@ -1,6 +1,7 @@
 import { PDFDocument, degrees, rgb, StandardFonts } from 'pdf-lib'
 import type { Page, ExportOptions, ExportProgress, PageSize } from '@/types'
 import { PAGE_SIZES, MARGIN_SIZES } from '@/constants'
+import { createTextPreparer } from '@/lib/pdfText'
 
 export type ProgressCallback = (p: ExportProgress) => void
 
@@ -140,6 +141,7 @@ export class PDFService {
         const helvetica = preset.pageNumbers
             ? await pdfDoc.embedFont(StandardFonts.Helvetica)
             : null
+        const prepareText = createTextPreparer(pdfDoc)
 
         for (let i = 0; i < pages.length; i++) {
             const page = pages[i]
@@ -265,13 +267,14 @@ export class PDFService {
             })
 
             // Watermark
-            if (preset.watermark && helvetica) {
+            if (preset.watermark) {
                 const wm = preset.watermark
+                const { text, font } = await prepareText(wm.text)
                 const [r, g, b] = hexToRgb(wm.color || '#888888')
-                pdfPage.drawText(wm.text, {
+                pdfPage.drawText(text, {
                     x: pgW / 2, y: pgH / 2,
                     size: wm.fontSize || 48,
-                    font: helvetica,
+                    font,
                     color: rgb(r, g, b),
                     opacity: wm.opacity || 0.15,
                     rotate: degrees(wm.rotation || -45),
@@ -297,13 +300,13 @@ export class PDFService {
 
             // Invisible OCR text layer
             if (preset.includeOcr && page.ocrText?.trim()) {
-                const ocrFont = await pdfDoc.embedFont(StandardFonts.Helvetica)
                 const lines = page.ocrText.split('\n').filter(l => l.trim())
                 let ty = pgH - 20
                 for (const line of lines.slice(0, 60)) {
                     if (ty < 20) break
-                    pdfPage.drawText(line.slice(0, 120), {
-                        x: 10, y: ty, size: 1, font: ocrFont,
+                    const { text, font } = await prepareText(line.slice(0, 120))
+                    pdfPage.drawText(text, {
+                        x: 10, y: ty, size: 1, font,
                         color: rgb(1, 1, 1), opacity: 0.01,
                     })
                     ty -= 10
