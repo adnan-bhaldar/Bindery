@@ -11,6 +11,13 @@ style.textContent = `
     initial-value: 0px;
   }
 
+  /* While a transition runs, the pointer is over <html>, not <body>, so the
+     custom cursor has to be set here too or the system arrow flashes */
+  html,
+  ::view-transition {
+    cursor: var(--cursor-app, auto);
+  }
+
   /* Replace the default cross-fade: the old theme stays still underneath... */
   ::view-transition-old(root),
   ::view-transition-new(root) {
