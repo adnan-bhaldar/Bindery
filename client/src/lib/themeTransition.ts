@@ -1,3 +1,5 @@
+import { useSettingsStore } from '@/stores/settingsStore'
+
 const DURATION_MS = 750
 const FEATHER_PX = 180 // width of the soft edge between the old and new theme
 
@@ -50,32 +52,36 @@ window.addEventListener('pointerdown', (e) => { origin = { x: e.clientX, y: e.cl
 window.addEventListener('keydown', () => { origin = null }, true)
 
 function prefersNoMotion() {
-    return (
-        document.documentElement.dataset.reducedMotion === 'true' || // Bindery's own setting
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches // operating system setting
-    )
+  return (
+    // Bindery's own setting. Read from the store: the <html> attribute is updated
+    // by a later effect, so it can still hold the previous value at this point
+    useSettingsStore.getState().settings.reducedMotion ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches // operating system setting
+  )
 }
 
 /** Runs `applyTheme`, revealing the result with a soft expanding circle where possible. */
 export function transitionTheme(applyTheme: () => void) {
-    // Older browsers without the View Transitions API just switch instantly.
-    if (!document.startViewTransition || prefersNoMotion()) {
-        applyTheme()
-        return
-    }
+  // Older browsers without the View Transitions API just switch instantly.
+  if (!document.startViewTransition || prefersNoMotion()) {
+    applyTheme()
+    return
+  }
 
-    const x = origin?.x ?? window.innerWidth / 2
-    const y = origin?.y ?? window.innerHeight / 2
-    // Distance to the farthest corner, plus the soft edge so it clears the screen.
-    const radius =
-        Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y)) + FEATHER_PX
+  const x = origin?.x ?? window.innerWidth / 2
+  const y = origin?.y ?? window.innerHeight / 2
+  // Distance to the farthest corner, plus the soft edge so it clears the screen.
+  const radius =
+    Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y)) + FEATHER_PX
 
-    // The CSS above reads these.
-    const { style: vars } = document.documentElement
-    vars.setProperty('--theme-x', `${x}px`)
-    vars.setProperty('--theme-y', `${y}px`)
-    vars.setProperty('--theme-radius', `${radius}px`)
+  // The CSS above reads these.
+  const { style: vars } = document.documentElement
+  vars.setProperty('--theme-x', `${x}px`)
+  vars.setProperty('--theme-y', `${y}px`)
+  vars.setProperty('--theme-radius', `${radius}px`)
 
-    // The browser screenshots the old page, runs applyTheme, then plays the CSS animation.
-    document.startViewTransition(applyTheme)
+  // The browser screenshots the old page, runs applyTheme, then plays the CSS animation.
+  // `ready` rejects if the animation is skipped (e.g. themes toggled rapidly).
+  // The theme is still applied, so there is nothing to recover.
+  document.startViewTransition(applyTheme).ready.catch(() => { })
 }

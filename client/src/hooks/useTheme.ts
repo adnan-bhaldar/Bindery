@@ -18,10 +18,12 @@ export function useTheme() {
     // Apply theme class, animating only when the theme actually changes
     useEffect(() => {
         const html = document.documentElement
-        const nextClass = `theme-${resolvedTheme}`
-        if (html.classList.contains(nextClass)) return
-
         const applyTheme = () => {
+            // This can run a moment later, after the theme has changed again, so
+            // read the latest value from the store instead of the one captured here
+            const nextClass = `theme-${useThemeStore.getState().resolvedTheme}`
+            if (html.classList.contains(nextClass)) return
+
             // 1. Block CSS transitions so individual elements don't fade at different speeds
             html.classList.add('theme-switching')
 
@@ -38,6 +40,9 @@ export function useTheme() {
                 html.classList.remove('theme-switching')
             })
         }
+
+        // Nothing to animate if the page already shows this theme
+        if (html.classList.contains(`theme-${resolvedTheme}`)) return
 
         // On first load there is no old theme to animate from
         const isFirstApply = !html.classList.contains('theme-light') && !html.classList.contains('theme-dark')
