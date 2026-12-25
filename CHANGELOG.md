@@ -6,6 +6,21 @@ release below adds functionality or fixes bugs without breaking existing
 usage, so all of them are `MINOR` or `PATCH` bumps against the `1.0.0`
 baseline.
 
+## [2.8.0]
+
+### Added
+
+- Switching between the light and dark theme now animates: the new theme spreads from where you clicked with a soft, feathered edge (from the centre when you use the keyboard), instead of changing all at once. It switches instantly if **Reduce motion** is on in Bindery or your system, or if the browser doesn't support the View Transitions API
+- The custom cursor stays in place while the theme animates, instead of turning into the system arrow
+
+### Removed
+
+- Hindi and Marathi OCR, for now. Text is recognised as English
+
+### Fixed
+
+- PDF export no longer fails when a watermark or recognised text contains characters the PDF font can't draw; those characters are left out
+
 ## [2.7.3]
 
 ### Fixed

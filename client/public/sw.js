@@ -5,6 +5,8 @@ const STATIC_ASSETS = [
     '/icons/favicon.svg',
     '/icons/icon-192.png',
     '/icons/icon-512.png',
+    // Filled in at build time by vite.config.ts (empty in development)
+    ...'__ON_DEMAND_ASSETS__'.split(',').filter(path => path.startsWith('/')),
 ]
 
 // Install — cache static shell

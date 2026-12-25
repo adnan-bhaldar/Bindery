@@ -52,7 +52,7 @@ export interface Page {
 
 export type OCRStatus = 'idle' | 'pending' | 'processing' | 'done' | 'error'
 
-export type OCRLanguage = 'eng' | 'hin' | 'mar' | 'auto'
+export type OCRLanguage = 'eng' | 'auto'
 
 export interface OCRResult {
     pageId: string
