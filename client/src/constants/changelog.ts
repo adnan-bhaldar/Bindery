@@ -10,10 +10,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
-        version: '2.7.3',
+        version: '2.8.0',
         highlights: [
-            'Fixed: the custom cursor is re-applied right after the file picker closes',
-            'Fixed: Restore Session showed a plain pointer instead of not-allowed while restoring',
+            'Switching themes now animates, with the new theme spreading from where you click',
+            'The animation is skipped when Reduce motion is on',
+            'Fixed: exporting a PDF with Hindi or Marathi OCR text or watermarks no longer fails',
         ],
     },
 ]
