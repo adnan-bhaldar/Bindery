@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion } from 'motion/react'
 import { Loader2, CheckCircle2 } from 'lucide-react'
 import type { ImportProgress as IProgress } from '@/services/importService'
 import { PHASE_LABELS } from './importPhaseLabels'

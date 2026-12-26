@@ -5,7 +5,7 @@ import {
     Moon, Sun, ScanText, Save,
     Plus, Layers,
 } from 'lucide-react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion } from 'motion/react'
 import { useUIStore } from '@/stores/uiStore'
 import { useAuthStore } from '@/stores/authStore'
 import { useExportStore } from '@/stores/exportStore'

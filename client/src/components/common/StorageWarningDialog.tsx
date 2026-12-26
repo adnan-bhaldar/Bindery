@@ -1,5 +1,5 @@
 import { memo, useState, useCallback, useRef, useEffect } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence } from 'motion/react'
 import { HardDrive, Trash2, X } from 'lucide-react'
 import { useStorageWarning } from '@/hooks/useStorageWarning'
 import { useProjectStore } from '@/stores/projectStore'

@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useState } from 'react'
-import { motion } from 'framer-motion'
+import { motion } from 'motion/react'
 import {
     DndContext, closestCenter, PointerSensor, DragOverlay,
     useSensor, useSensors, type DragEndEvent, type DragStartEvent,

@@ -1,6 +1,6 @@
 import { useShallow } from 'zustand/react/shallow'
 import { memo, useState, useCallback } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence } from 'motion/react'
 import {
     Scan, Copy, FileX, AlertTriangle,
     CheckCircle2, Loader2, Trash2, ChevronDown, ChevronRight,

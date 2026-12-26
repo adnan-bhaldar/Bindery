@@ -1,5 +1,5 @@
 import { memo, useState, useCallback } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence } from 'motion/react'
 import { RefreshCw, X } from 'lucide-react'
 import { usePWA } from '@/hooks/usePWA'
 

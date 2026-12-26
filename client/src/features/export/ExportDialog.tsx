@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence } from 'motion/react'
 import {
     X, Download, FileText, FilePen, Layers, SlidersHorizontal, ToggleLeft,
     CheckCircle2, AlertCircle, Loader2, Crown,

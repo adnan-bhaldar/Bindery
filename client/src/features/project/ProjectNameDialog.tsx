@@ -1,7 +1,7 @@
 import { useShallow } from 'zustand/react/shallow'
 import { memo, useState, useRef, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence } from 'motion/react'
 import { Check, FolderOpen, Plus, Clock, Trash2, FileText } from 'lucide-react'
 import { useProjectStore } from '@/stores/projectStore'
 import { projectService, formatProjectDate } from '@/services/projectService'

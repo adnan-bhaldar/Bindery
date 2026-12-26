@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence } from 'motion/react'
 import { X, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
 import type { OCRProgress } from '@/hooks/useOCR'
 

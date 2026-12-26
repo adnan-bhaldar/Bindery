@@ -1,5 +1,5 @@
 import { memo, useState, useEffect, useRef, useCallback, useMemo } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence } from 'motion/react'
 import { X, Crop as CropIcon, Square, Maximize2, ChevronDown, Copy, ZoomIn, ZoomOut } from 'lucide-react'
 import { toast } from 'sonner'
 import { useUIStore } from '@/stores/uiStore'
