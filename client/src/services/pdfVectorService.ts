@@ -1,5 +1,5 @@
 import {
-    PDFArray, PDFDocument, PDFName, PDFRawStream, PDFStream,
+    PDFArray, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFStream,
     decodePDFRawStream, type PDFEmbeddedPage, type PDFPage,
 } from 'pdf-lib'
 import { db } from '@/db/schema'
@@ -26,7 +26,13 @@ const UNUSED_PAGE_KEYS = ['Annots', 'B', 'AA', 'Thumb', 'PieceInfo', 'Metadata',
  */
 export function canEmbedAsVector(doc: PDFDocument, pageIndex: number): boolean {
     try {
-        const contents = doc.getPage(pageIndex).node.Contents()
+        const { node } = doc.getPage(pageIndex)
+        // /UserUnit enlarges a page's units. pdf-lib ignores it when embedding,
+        // so those pages stay as images, which keep their real size.
+        const userUnit = node.lookup(PDFName.of('UserUnit'))
+        if (userUnit instanceof PDFNumber && userUnit.asNumber() !== 1) return false
+
+        const contents = node.Contents()
         if (!contents) return false // blank page: nothing to embed
         const streams = contents instanceof PDFArray
             ? contents.asArray().map((_, i) => contents.lookup(i, PDFStream))
@@ -38,16 +44,28 @@ export function canEmbedAsVector(doc: PDFDocument, pageIndex: number): boolean {
     }
 }
 
-// The area a PDF viewer shows: the crop box, limited to the media box
-function visibleBox(page: PDFPage) {
-    const media = page.getMediaBox()
-    const crop = page.getCropBox()
+// PDF boxes may list their corners in either order
+function toEdges({ x, y, width, height }: { x: number; y: number; width: number; height: number }) {
     return {
-        left: Math.max(media.x, crop.x),
-        bottom: Math.max(media.y, crop.y),
-        right: Math.min(media.x + media.width, crop.x + crop.width),
-        top: Math.min(media.y + media.height, crop.y + crop.height),
+        left: Math.min(x, x + width),
+        bottom: Math.min(y, y + height),
+        right: Math.max(x, x + width),
+        top: Math.max(y, y + height),
     }
+}
+
+// The area a PDF viewer shows: the crop box limited to the media box, or the
+// whole media box if the two don't overlap (which is what pdf.js does)
+function visibleBox(page: PDFPage) {
+    const media = toEdges(page.getMediaBox())
+    const crop = toEdges(page.getCropBox())
+    const box = {
+        left: Math.max(media.left, crop.left),
+        bottom: Math.max(media.bottom, crop.bottom),
+        right: Math.min(media.right, crop.right),
+        top: Math.min(media.top, crop.top),
+    }
+    return box.right > box.left && box.top > box.bottom ? box : media
 }
 
 /**

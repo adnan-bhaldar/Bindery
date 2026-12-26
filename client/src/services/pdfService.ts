@@ -256,8 +256,9 @@ export class PDFService {
             // "Original" fit keeps a PDF page at its real size
             const naturalScale = vector ? 1 : page.metadata.ptPerPx ?? 1
             let drawW = imgW * naturalScale, drawH = imgH * naturalScale
-            let centerX = margin.left + drawW / 2
-            let centerY = margin.bottom + drawH / 2
+            // Anchored bottom-left by the size it has after rotation
+            let centerX = margin.left + (isRotated90 ? drawH : drawW) / 2
+            let centerY = margin.bottom + (isRotated90 ? drawW : drawH) / 2
 
             if (page.imageFit === 'fit') {
                 const scale = Math.min(effContentW / imgW, effContentH / imgH)

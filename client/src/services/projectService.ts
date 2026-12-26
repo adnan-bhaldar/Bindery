@@ -179,14 +179,14 @@ class ProjectService {
         // list forever. The currently active project is exempt even if it
         // has 0 pages, since that's just a brand-new project the user is
         // about to start filling in.
-        const empties = all.filter(p => p.pageCount === 0 && p.id !== keepId)
+        // The last project is exempt too: its page count stays 0 until its
+        // first save, and deleting it would strand the PDFs stored for it
+        const lastId = localStorage.getItem(STORAGE_KEYS.LAST_PROJECT_ID)
+        const empties = all.filter(p => p.pageCount === 0 && p.id !== keepId && p.id !== lastId)
         if (empties.length > 0) {
-            await db.projects.bulkDelete(empties.map(p => p.id))
-            // The last project may simply not be saved yet, so keep its PDFs
-            const lastId = localStorage.getItem(STORAGE_KEYS.LAST_PROJECT_ID)
-            await db.pdfSources
-                .where('projectId').anyOf(empties.map(p => p.id).filter(id => id !== lastId))
-                .delete()
+            const ids = empties.map(p => p.id)
+            await db.projects.bulkDelete(ids)
+            await db.pdfSources.where('projectId').anyOf(ids).delete()
         }
 
         return all

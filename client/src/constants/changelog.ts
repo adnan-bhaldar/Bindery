@@ -12,7 +12,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     {
         version: '2.9.0',
         highlights: [
-            'Imported PDFs now export sharp, with selectable text, instead of as flat images',
+            'Newly imported PDF pages usually export sharp with their original text. Cropped, annotated or protected pages still export as images',
+            'PDFs imported earlier need importing again, into a new project, to get this',
             'PDF pages look clearer in the preview',
             'Fixed: Auto page size now keeps the original size of PDF pages',
         ],

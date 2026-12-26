@@ -2,7 +2,7 @@ import { generateId, createTrackedObjectUrl } from '@/lib/utils'
 import { ACCEPTED_IMAGE_MIME_TYPES } from '@/constants'
 import { thumbnailService } from './thumbnailService'
 import { hashService } from './hashService'
-import { db } from '@/db/schema'
+import { db, type PdfSourceRecord } from '@/db/schema'
 import type { Page, ImageMetadata } from '@/types'
 import type { PdfExpandResult } from './pdfImportService'
 
@@ -235,23 +235,12 @@ class ImportService {
             importedCount++
         }
 
-        // Store the original PDFs that at least one imported page points to.
-        // If that fails (storage full), the pages still work as images.
-        const used = new Set(pages.map(p => p.pdfSource?.sourceId))
-        try {
-            await db.pdfSources.bulkPut(
-                pdfSources.filter(s => used.has(s.id)).map(s => ({ ...s, projectId }))
-            )
-        } catch (err) {
-            console.warn('[ImportService] Could not store the original PDF:', err)
-            pages.forEach(p => { p.pdfSource = undefined })
-        }
-
         result.imported = pages
         onProgress?.({ phase: 'done', current: pages.length, total: pages.length, currentFile: '' })
 
-        // Save to DB in background
-        this.saveToDb(pages).catch(err => console.error('[ImportService] DB save failed:', err))
+        // Awaited, so that the fallback in saveToDb has settled before the
+        // pages reach the store
+        await this.saveToDb(pages, pdfSources.map(source => ({ ...source, projectId })))
 
         // Upgrade thumbnails to hi-res in background via worker
         const hiResSize = Math.min(Math.round(thumbnailSize * 2 * DPR), 1200)
@@ -262,17 +251,41 @@ class ImportService {
         return result
     }
 
-    private async saveToDb(pages: Page[]): Promise<void> {
-        try {
-            await db.transaction('rw', [db.pages, db.thumbnails], async () => {
+    /**
+     * Saves pages, thumbnails and original PDFs in one transaction, so an
+     * original can never be left stored without its pages. If that fails
+     * (usually storage quota), saves again without the originals: the pages
+     * are then ordinary images.
+     */
+    private async saveToDb(pages: Page[], sources: PdfSourceRecord[]): Promise<void> {
+        const save = (originals: PdfSourceRecord[]) =>
+            db.transaction('rw', [db.pages, db.thumbnails, db.pdfSources], async () => {
                 await db.pages.bulkAdd(pages)
                 const thumbRecords = pages
                     .filter(p => p.thumbnailBlob)
                     .map(p => ({ pageId: p.id, blob: p.thumbnailBlob!, updatedAt: Date.now() }))
                 if (thumbRecords.length > 0) await db.thumbnails.bulkAdd(thumbRecords)
+                if (originals.length > 0) await db.pdfSources.bulkPut(originals)
             })
+
+        // Only originals that at least one imported page points to
+        const used = new Set(pages.map(p => p.pdfSource?.sourceId))
+        const originals = sources.filter(source => used.has(source.id))
+
+        try {
+            await save(originals)
+            return
         } catch (err) {
             console.warn('[ImportService] saveToDb error:', err)
+            if (originals.length === 0) return
+        }
+
+        // Same objects the caller puts in the store, so autosave agrees
+        pages.forEach(p => { p.pdfSource = undefined })
+        try {
+            await save([])
+        } catch (err) {
+            console.warn('[ImportService] saveToDb retry failed:', err)
         }
     }
 
