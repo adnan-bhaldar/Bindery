@@ -22,14 +22,8 @@ function stampServiceWorker() {
         || process.env.GITHUB_SHA?.slice(0, 8)
         || process.env.COMMIT_REF?.slice(0, 8) // Netlify
         || Date.now().toString(36)
-      // The Devanagari font and fontkit load only on demand, so precache them or
-      // a first Hindi/Marathi export would fail offline
-      const onDemand = fs.readdirSync(path.resolve(import.meta.dirname, 'dist/assets'))
-        .filter((file) => /^(fontkit|NotoSansDevanagari).*\.(js|ttf)$/.test(file))
-        .map((file) => `/assets/${file}`)
       const content = fs.readFileSync(swPath, 'utf-8')
         .replace(/__BUILD_ID__/g, buildId)
-        .replace('__ON_DEMAND_ASSETS__', onDemand.join(','))
       fs.writeFileSync(swPath, content)
     },
   }
@@ -47,7 +41,6 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes('node_modules/react') || id.includes('node_modules/react-dom')) return 'vendor'
-          if (id.includes('@pdf-lib/fontkit')) return // own chunk, loaded only for Hindi/Marathi exports
           if (id.includes('pdf-lib')) return 'pdf'
           if (id.includes('@dnd-kit')) return 'dnd'
           if (id.includes('framer-motion')) return 'motion'

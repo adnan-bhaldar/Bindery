@@ -112,7 +112,7 @@ class ProjectService {
     async deleteProject(projectId: string): Promise<void> {
         await db.transaction(
             'rw',
-            [db.projects, db.pages, db.thumbnails, db.recovery, db.exports],
+            [db.projects, db.pages, db.thumbnails, db.recovery, db.exports, db.pdfSources],
             async () => {
                 // Read pageIds INSIDE the transaction, not before it. If a
                 // saveProject() commit landed between an outside read and
@@ -134,6 +134,7 @@ class ProjectService {
                 // even for a project the user explicitly deleted.
                 await db.recovery.where('projectId').equals(projectId).delete()
                 await db.exports.where('projectId').equals(projectId).delete()
+                await db.pdfSources.where('projectId').equals(projectId).delete()
             }
         )
 
@@ -178,9 +179,14 @@ class ProjectService {
         // list forever. The currently active project is exempt even if it
         // has 0 pages, since that's just a brand-new project the user is
         // about to start filling in.
-        const empties = all.filter(p => p.pageCount === 0 && p.id !== keepId)
+        // The last project is exempt too: its page count stays 0 until its
+        // first save, and deleting it would strand the PDFs stored for it
+        const lastId = localStorage.getItem(STORAGE_KEYS.LAST_PROJECT_ID)
+        const empties = all.filter(p => p.pageCount === 0 && p.id !== keepId && p.id !== lastId)
         if (empties.length > 0) {
-            await db.projects.bulkDelete(empties.map(p => p.id))
+            const ids = empties.map(p => p.id)
+            await db.projects.bulkDelete(ids)
+            await db.pdfSources.where('projectId').anyOf(ids).delete()
         }
 
         return all

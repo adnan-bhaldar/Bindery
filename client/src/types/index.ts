@@ -13,11 +13,6 @@ export interface CustomMargin {
     left: number
 }
 
-export interface PageDimensions {
-    width: number
-    height: number
-}
-
 export interface ImageMetadata {
     filename: string
     width: number
@@ -26,6 +21,16 @@ export interface ImageMetadata {
     mimeType: string
     createdAt: number
     hash?: string
+    /** PDF points per image pixel. Set on pages rendered from a PDF, so
+     * "Auto" page size can restore the original physical size. */
+    ptPerPx?: number
+}
+
+/** Points a page back at the original PDF, so export can keep it as vectors. */
+export interface PdfSourceRef {
+    sourceId: string
+    pageIndex: number // zero-based
+    hasText: boolean
 }
 
 export interface Page {
@@ -37,6 +42,7 @@ export interface Page {
     thumbnailBlob?: Blob
     thumbnailUrl?: string
     imageUrl?: string
+    pdfSource?: PdfSourceRef
     metadata: ImageMetadata
     ocrText?: string
     ocrStatus: OCRStatus
@@ -53,13 +59,6 @@ export interface Page {
 export type OCRStatus = 'idle' | 'pending' | 'processing' | 'done' | 'error'
 
 export type OCRLanguage = 'eng' | 'auto'
-
-export interface OCRResult {
-    pageId: string
-    text: string
-    confidence: number
-    language: string
-}
 
 // ─── Project ─────────────────────────────────────────────────────────────────
 
@@ -242,28 +241,6 @@ export type SidebarTab = 'pages' | 'project'
 export type WorkspaceView = 'single' | 'continuous' | 'grid'
 
 export type PropertiesPanelTab = 'page' | 'export' | 'metadata'
-
-export interface ZoomLevel {
-    value: number // 0.1 to 8.0
-    label: string // e.g. "100%"
-}
-
-// ─── Command Palette ─────────────────────────────────────────────────────────
-
-export interface CommandItem {
-    id: string
-    label: string
-    description?: string
-    icon?: string
-    shortcut?: string[]
-    group: string
-    action: () => void
-    disabled?: boolean
-}
-
-// ─── Notifications ───────────────────────────────────────────────────────────
-
-export type ToastType = 'success' | 'error' | 'warning' | 'info'
 
 // ─── Recovery ────────────────────────────────────────────────────────────────
 

@@ -90,15 +90,9 @@ export const ProjectDropdown = memo(({ anchor, onClose }: Props) => {
         clearPages()
         setCurrentProject(project)
 
-        // Lazy-loaded — pdfjs-dist only needs to be fetched when someone
-        // actually opens a PDF this way, same reasoning as the main import
-        // pipeline's dynamic import of pdfImportService.
-        const { pdfImportService } = await import('@/services/pdfImportService')
-        const renderedFiles = await pdfImportService.expandToImageFiles(file)
-
         const settings = useSettingsStore.getState().settings
         const result = await importService.importFiles(
-          renderedFiles, project.id, [], undefined,
+          [file], project.id, [], undefined,
           settings.detectDuplicates, settings.thumbnailSize,
           settings.warnLowResolution, settings.lowResolutionThreshold,
         )

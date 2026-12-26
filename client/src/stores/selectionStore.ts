@@ -77,9 +77,6 @@ export const useSelectionStore = create<SelectionStore>()((set, get) => ({
 export const selectSelectedCount = (state: SelectionStore): number =>
     state.selectedIds.size
 
-export const selectHasSelection = (state: SelectionStore): boolean =>
-    state.selectedIds.size > 0
-
 // ─── Hooks for derived data that would create new references ─────────────────
 
 // Use this instead of selectSelectedIdsArray — uses useShallow to stabilise
@@ -87,9 +84,4 @@ export function useSelectedIdsArray(): string[] {
     return useSelectionStore(
         useShallow((state) => Array.from(state.selectedIds))
     )
-}
-
-// Use this for the selected IDs as a Set — compares by size + membership
-export function useSelectedIds(): Set<string> {
-    return useSelectionStore((state) => state.selectedIds)
 }

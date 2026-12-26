@@ -10,11 +10,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
-        version: '2.8.0',
+        version: '2.9.0',
         highlights: [
-            'Switching themes now animates, with the new theme spreading from where you click',
-            'Hindi and Marathi OCR are removed for now',
-            'Fixed: unusual characters no longer make a PDF export fail',
+            'Newly imported PDF pages usually export sharp with their original text. Cropped, annotated or protected pages still export as images',
+            'PDFs imported earlier need importing again, into a new project, to get this',
+            'PDF pages look clearer in the preview',
+            'Fixed: Auto page size now keeps the original size of PDF pages',
         ],
     },
 ]

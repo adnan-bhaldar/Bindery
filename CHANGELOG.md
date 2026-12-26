@@ -6,6 +6,25 @@ release below adds functionality or fixes bugs without breaking existing
 usage, so all of them are `MINOR` or `PATCH` bumps against the `1.0.0`
 baseline.
 
+## [2.9.0]
+
+### Added
+
+- Imported PDF pages are exported as vectors, so text stays selectable and graphics stay sharp at any zoom. Cropped pages, pages with form fields, comments or stamps, and PDFs that can't be re-read (such as encrypted ones) are still exported as images. Clickable links are not kept. PDFs imported before this version need to be imported again, into a new project
+
+### Changed
+
+- PDF pages are rendered at 2.4x instead of 2x, for a clearer preview
+
+### Fixed
+
+- **Auto** page size no longer makes imported PDF pages larger than the original
+- **Open PDF** in the new project dialog keeps the original PDF, like other imports
+
+### Removed
+
+- Unused code and files left over from earlier features, including the unused Devanagari text export and its `@pdf-lib/fontkit` dependency
+
 ## [2.8.0]
 
 ### Added

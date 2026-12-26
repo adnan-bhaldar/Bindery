@@ -220,6 +220,9 @@ export const usePagesStore = create<PagesStore>()(
                             ...p,
                             imageBlob,
                             rotation: 0,
+                            // The original PDF page is uncropped, so export
+                            // has to use these new pixels instead.
+                            pdfSource: undefined,
                             // hash is cleared since the pixel content changed —
                             // the stale hash would otherwise cause future imports
                             // to be wrongly compared against pre-crop content.
@@ -245,15 +248,4 @@ export const usePagesStore = create<PagesStore>()(
     }))
 )
 
-// ─── Selectors ────────────────────────────────────────────────────────────────
-
-export const selectPageById = (id: string) => (state: PagesStore) =>
-    state.pages.find((p) => p.id === id)
-
 export const selectPageCount = (state: PagesStore) => state.pages.length
-
-export const selectCoverPage = (state: PagesStore) =>
-    state.pages.find((p) => p.isCover)
-
-// Pages are kept in order inside the store — this selector is a stable identity
-export const selectSortedPages = (state: PagesStore) => state.pages

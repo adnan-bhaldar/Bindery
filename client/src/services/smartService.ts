@@ -1,24 +1,5 @@
 import type { Page } from '@/types'
 
-// ─── Auto sort ────────────────────────────────────────────────────────────────
-
-export function sortPagesByFilename(pages: Page[]): Page[] {
-    return [...pages]
-        .sort((a, b) =>
-            a.metadata.filename.localeCompare(b.metadata.filename, undefined, {
-                numeric: true,
-                sensitivity: 'base',
-            })
-        )
-        .map((p, i) => ({ ...p, order: i }))
-}
-
-export function sortPagesByDate(pages: Page[]): Page[] {
-    return [...pages]
-        .sort((a, b) => a.metadata.createdAt - b.metadata.createdAt)
-        .map((p, i) => ({ ...p, order: i }))
-}
-
 // ─── Duplicate detection (hash-based) ────────────────────────────────────────
 
 export interface DuplicateGroup {
@@ -115,43 +96,6 @@ export function detectLowResolution(pages: Page[], thresholdDpi = 150): Resoluti
     }
 
     return warnings
-}
-
-// ─── Image optimization ───────────────────────────────────────────────────────
-
-export async function optimizeImageBlob(
-    blob: Blob,
-    maxDimension = 3508, // A4 at 300 DPI
-    quality = 0.9
-): Promise<Blob> {
-    try {
-        const bitmap = await createImageBitmap(blob)
-        const { width, height } = bitmap
-
-        // Only optimize if image is oversized
-        if (width <= maxDimension && height <= maxDimension) {
-            bitmap.close()
-            return blob
-        }
-
-        const scale = Math.min(maxDimension / width, maxDimension / height)
-        const newW = Math.round(width * scale)
-        const newH = Math.round(height * scale)
-
-        const canvas = new OffscreenCanvas(newW, newH)
-        const ctx = canvas.getContext('2d')
-        if (!ctx) { bitmap.close(); return blob }
-
-        ctx.drawImage(bitmap, 0, 0, newW, newH)
-        bitmap.close()
-
-        return await canvas.convertToBlob({
-            type: 'image/jpeg',
-            quality,
-        })
-    } catch {
-        return blob
-    }
 }
 
 // ─── Smart feature runner ─────────────────────────────────────────────────────
