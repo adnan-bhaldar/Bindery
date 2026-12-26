@@ -18,6 +18,10 @@ Bindery/
 
 ## Backend setup
 
+Requires **Node.js 22 or newer** (`helmet` 9 needs it). Check yours with
+`node -v`. On Vercel, the `engines` field in `package.json` sets the version
+used for the deployment.
+
 ```bash
 cd server
 npm install
