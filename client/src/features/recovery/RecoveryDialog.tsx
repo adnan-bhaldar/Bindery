@@ -1,5 +1,5 @@
 import { memo, useEffect, useState, useCallback } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence } from 'motion/react'
 import { AlertTriangle, Clock, RotateCcw, X } from 'lucide-react'
 import { projectService } from '@/services/projectService'
 import { useProjectStore } from '@/stores/projectStore'

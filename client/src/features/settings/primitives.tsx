@@ -1,5 +1,5 @@
 import { memo, useState, useEffect, useRef } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence } from 'motion/react'
 import { Check, ChevronDown } from 'lucide-react'
 
 // ─── Shared presentational primitives used across every settings section ──────

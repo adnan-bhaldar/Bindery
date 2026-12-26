@@ -2,7 +2,7 @@ import {
   memo,
   useState, useCallback, type ReactNode,
 } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence } from 'motion/react'
 import { AlertTriangle, Info, Trash2 } from 'lucide-react'
 import { ConfirmContext, type ConfirmOptions } from '@/hooks/useConfirm'
 

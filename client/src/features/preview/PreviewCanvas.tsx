@@ -1,5 +1,5 @@
 import { memo, useRef, useEffect, useState, useCallback, useMemo } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence } from 'motion/react'
 import { useActivePreset } from '@/stores/exportStore'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { usePageContextMenu } from '@/hooks/usePageContextMenu'

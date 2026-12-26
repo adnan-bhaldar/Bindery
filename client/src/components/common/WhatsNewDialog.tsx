@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence } from 'motion/react'
 import { Sparkles, X, Check, ChevronDown } from 'lucide-react'
 import { useWhatsNew } from '@/hooks/useWhatsNew'
 

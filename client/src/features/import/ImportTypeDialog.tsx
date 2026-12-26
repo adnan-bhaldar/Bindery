@@ -1,5 +1,5 @@
 import { memo, useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence } from 'motion/react'
 import { ImageIcon, FileText, X } from 'lucide-react'
 
 interface Props {

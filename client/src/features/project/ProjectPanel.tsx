@@ -1,6 +1,6 @@
 import { useShallow } from 'zustand/react/shallow'
 import { memo, useEffect, useCallback, useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence } from 'motion/react'
 import {
     Plus, Clock, Trash2,
     FileText, Save,
