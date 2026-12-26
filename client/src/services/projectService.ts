@@ -112,7 +112,7 @@ class ProjectService {
     async deleteProject(projectId: string): Promise<void> {
         await db.transaction(
             'rw',
-            [db.projects, db.pages, db.thumbnails, db.recovery, db.exports],
+            [db.projects, db.pages, db.thumbnails, db.recovery, db.exports, db.pdfSources],
             async () => {
                 // Read pageIds INSIDE the transaction, not before it. If a
                 // saveProject() commit landed between an outside read and
@@ -134,6 +134,7 @@ class ProjectService {
                 // even for a project the user explicitly deleted.
                 await db.recovery.where('projectId').equals(projectId).delete()
                 await db.exports.where('projectId').equals(projectId).delete()
+                await db.pdfSources.where('projectId').equals(projectId).delete()
             }
         )
 
@@ -181,6 +182,11 @@ class ProjectService {
         const empties = all.filter(p => p.pageCount === 0 && p.id !== keepId)
         if (empties.length > 0) {
             await db.projects.bulkDelete(empties.map(p => p.id))
+            // The last project may simply not be saved yet, so keep its PDFs
+            const lastId = localStorage.getItem(STORAGE_KEYS.LAST_PROJECT_ID)
+            await db.pdfSources
+                .where('projectId').anyOf(empties.map(p => p.id).filter(id => id !== lastId))
+                .delete()
         }
 
         return all

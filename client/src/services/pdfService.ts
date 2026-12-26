@@ -1,6 +1,7 @@
-import { PDFDocument, degrees, rgb, StandardFonts, type PDFFont } from 'pdf-lib'
+import { PDFDocument, degrees, rgb, StandardFonts, type PDFFont, type PDFImage } from 'pdf-lib'
 import type { Page, ExportOptions, ExportProgress, PageSize } from '@/types'
 import { PAGE_SIZES, MARGIN_SIZES } from '@/constants'
+import { embedVectorPages, type VectorPage } from './pdfVectorService'
 
 // drawText() throws on characters the built-in font lacks, failing the whole
 // export. Spell out what can be (the "fi" ligature becomes "fi"), drop the rest.
@@ -67,14 +68,14 @@ async function normaliseToPdfCompatible(
 
 function getPageSizePts(
     size: PageSize,
-    imgW: number,
-    imgH: number
+    contentW: number,
+    contentH: number
 ): [number, number] {
     if (size === 'original' || size === 'auto') {
         // 'auto' means the page is sized exactly to the image — no canvas/
         // padding, ever.
-        // Treat image pixels as points (72dpi assumption)
-        return [imgW * 0.75, imgH * 0.75]
+        // The caller has already converted the content to points
+        return [contentW, contentH]
     }
     if (size in PAGE_SIZES) {
         const s = PAGE_SIZES[size as keyof typeof PAGE_SIZES]
@@ -151,6 +152,10 @@ export class PDFService {
             ? await pdfDoc.embedFont(StandardFonts.Helvetica)
             : null
 
+        // Original PDF pages, for those that can be kept as vectors. Anything
+        // missing from this map is drawn from its image below.
+        const vectorPages = await embedVectorPages(pdfDoc, pages)
+
         for (let i = 0; i < pages.length; i++) {
             const page = pages[i]
 
@@ -161,45 +166,55 @@ export class PDFService {
                 message: `Processing page ${i + 1} of ${total}…`,
             })
 
-            // Normalise to JPEG/PNG — handles all input formats and compression
-            let normalised: { bytes: Uint8Array; isJpeg: boolean }
-            try {
-                normalised = await normaliseToPdfCompatible(page.imageBlob, preset.compression)
-            } catch {
-                console.warn(`[PDF] Skipping page ${i + 1} — could not process image`)
-                continue
-            }
+            const vector: VectorPage | undefined = vectorPages.get(page.id)
+            let pdfImage: PDFImage | undefined
 
-            // Embed
-            let pdfImage
-            try {
-                pdfImage = normalised.isJpeg
-                    ? await pdfDoc.embedJpg(normalised.bytes)
-                    : await pdfDoc.embedPng(normalised.bytes)
-            } catch {
-                // If JPEG embed fails, try PNG fallback
+            if (!vector) {
+                // Normalise to JPEG/PNG — handles all input formats and compression
+                let normalised: { bytes: Uint8Array; isJpeg: boolean }
                 try {
-                    pdfImage = await pdfDoc.embedPng(normalised.bytes)
+                    normalised = await normaliseToPdfCompatible(page.imageBlob, preset.compression)
                 } catch {
-                    console.warn(`[PDF] Could not embed page ${i + 1}`)
+                    console.warn(`[PDF] Skipping page ${i + 1} — could not process image`)
                     continue
+                }
+
+                // Embed
+                try {
+                    pdfImage = normalised.isJpeg
+                        ? await pdfDoc.embedJpg(normalised.bytes)
+                        : await pdfDoc.embedPng(normalised.bytes)
+                } catch {
+                    // If JPEG embed fails, try PNG fallback
+                    try {
+                        pdfImage = await pdfDoc.embedPng(normalised.bytes)
+                    } catch {
+                        console.warn(`[PDF] Could not embed page ${i + 1}`)
+                        continue
+                    }
                 }
             }
 
-            const imgW = pdfImage.width
-            const imgH = pdfImage.height
+            // Native size: points for a vector page, pixels for an image
+            const imgW = vector ? vector.embedded.width : pdfImage!.width
+            const imgH = vector ? vector.embedded.height : pdfImage!.height
+            // A PDF page's own /Rotate flag adds to the user's rotation
+            const rotation = (page.rotation + (vector?.rotation ?? 0)) % 360
 
             // ── Rotation-aware effective dimensions ──────────────────────────
             // Mirrors the preview canvas's resolvePageAspect() exactly: when the
             // page is rotated 90/270, page-size and auto-orientation decisions
             // must use the SWAPPED dimensions, or the chosen page shape won't
             // match what the rotated image actually looks like.
-            const isRotated90 = page.rotation === 90 || page.rotation === 270
+            const isRotated90 = rotation === 90 || rotation === 270
             const effImgW = isRotated90 ? imgH : imgW
             const effImgH = isRotated90 ? imgW : imgH
 
             // Page size — decided from the EFFECTIVE (post-rotation) aspect
-            let [pgW, pgH] = getPageSizePts(preset.pageSize, effImgW, effImgH)
+            // Vector pages are already in points. PDF pages drawn as images
+            // carry their own scale; photos assume 96dpi (0.75pt per pixel).
+            const ptPerUnit = vector ? 1 : page.metadata.ptPerPx ?? 0.75
+            let [pgW, pgH] = getPageSizePts(preset.pageSize, effImgW * ptPerUnit, effImgH * ptPerUnit)
 
             // Orientation — same effective-dimension awareness
             const shouldLandscape =
@@ -238,7 +253,9 @@ export class PDFService {
             const effContentH = isRotated90 ? contentW : contentH
 
             // Image draw dimensions (in the image's own native orientation)
-            let drawW = imgW, drawH = imgH
+            // "Original" fit keeps a PDF page at its real size
+            const naturalScale = vector ? 1 : page.metadata.ptPerPx ?? 1
+            let drawW = imgW * naturalScale, drawH = imgH * naturalScale
             let centerX = margin.left + drawW / 2
             let centerY = margin.bottom + drawH / 2
 
@@ -258,21 +275,23 @@ export class PDFService {
                 centerY = margin.bottom + contentH / 2
             }
             // ('original' fit falls through to the natural-size defaults above,
-            // preserving prior behaviour exactly when page.rotation === 0.)
+            // which for photos keeps prior behaviour when rotation === 0.)
 
             // CSS (used by the preview canvas) and pdf-lib use opposite-handed
             // coordinate systems — CSS is y-down (positive deg = clockwise),
             // pdf-lib/PDF is y-up (positive deg = counter-clockwise). To make
             // the export match what the user actually sees in the preview for
             // the SAME page.rotation value, we flip the angle here.
-            const pdfRotationDeg = (360 - page.rotation) % 360
+            const pdfRotationDeg = (360 - rotation) % 360
 
             const { x: drawX, y: drawY } = centeredAnchor(centerX, centerY, drawW, drawH, pdfRotationDeg)
 
-            pdfPage.drawImage(pdfImage, {
+            const placement = {
                 x: drawX, y: drawY, width: drawW, height: drawH,
                 rotate: degrees(pdfRotationDeg),
-            })
+            }
+            if (vector) pdfPage.drawPage(vector.embedded, placement)
+            else pdfPage.drawImage(pdfImage!, placement)
 
             // Watermark
             if (preset.watermark && helvetica) {
@@ -306,7 +325,10 @@ export class PDFService {
             }
 
             // Invisible OCR text layer
-            if (preset.includeOcr && page.ocrText?.trim()) {
+            // Skipped when the vector page has real text, or search and copy
+            // would find every line twice
+            const hasRealText = vector !== undefined && page.pdfSource?.hasText
+            if (preset.includeOcr && !hasRealText && page.ocrText?.trim()) {
                 const ocrFont = await pdfDoc.embedFont(StandardFonts.Helvetica)
                 const lines = page.ocrText.split('\n').filter(l => l.trim())
                 let ty = pgH - 20

@@ -26,6 +26,16 @@ export interface ImageMetadata {
     mimeType: string
     createdAt: number
     hash?: string
+    /** PDF points per image pixel. Set on pages rendered from a PDF, so
+     * "Auto" page size can restore the original physical size. */
+    ptPerPx?: number
+}
+
+/** Points a page back at the original PDF, so export can keep it as vectors. */
+export interface PdfSourceRef {
+    sourceId: string
+    pageIndex: number // zero-based
+    hasText: boolean
 }
 
 export interface Page {
@@ -37,6 +47,7 @@ export interface Page {
     thumbnailBlob?: Blob
     thumbnailUrl?: string
     imageUrl?: string
+    pdfSource?: PdfSourceRef
     metadata: ImageMetadata
     ocrText?: string
     ocrStatus: OCRStatus

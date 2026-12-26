@@ -4,6 +4,7 @@ import { thumbnailService } from './thumbnailService'
 import { hashService } from './hashService'
 import { db } from '@/db/schema'
 import type { Page, ImageMetadata } from '@/types'
+import type { PdfExpandResult } from './pdfImportService'
 
 // Thumbnails were previously generated purely in CSS-pixel terms — a
 // 160px-target thumbnail, say, was rendered at exactly 160 actual pixels.
@@ -124,6 +125,8 @@ class ImportService {
         // no PDF-specific handling at all.
         const hasPdf = files.some(f => f.type === 'application/pdf')
         let workingFiles = files
+        let pdfPages: PdfExpandResult['pdfPages'] = new Map()
+        let pdfSources: PdfExpandResult['sources'] = []
         if (hasPdf) {
             const pdfPageTotal = files.filter(f => f.type === 'application/pdf').length
             onProgress?.({ phase: 'rendering-pdf', current: 0, total: pdfPageTotal, currentFile: '' })
@@ -136,6 +139,8 @@ class ImportService {
                 })
             })
             workingFiles = expanded.files
+            pdfPages = expanded.pdfPages
+            pdfSources = expanded.sources
             result.errors.push(...expanded.errors)
         }
 
@@ -198,11 +203,13 @@ class ImportService {
             // at a sensible ceiling so it stays fast on large batches.
             const thumb = await generateInlineThumbnail(imageBlob, Math.round(thumbnailSize * DPR))
 
+            const pdfPage = pdfPages.get(file)
             const metadata: ImageMetadata = {
                 filename: file.name, width, height,
                 fileSize: file.size, mimeType: file.type,
                 createdAt: file.lastModified || Date.now(),
                 hash,
+                ptPerPx: pdfPage?.ptPerPx,
             }
 
             pages.push({
@@ -214,6 +221,7 @@ class ImportService {
                 thumbnailBlob: thumb?.blob,
                 thumbnailUrl: thumb?.url,
                 imageUrl: undefined,
+                pdfSource: pdfPage?.source,
                 metadata,
                 ocrText: undefined,
                 ocrStatus: 'idle',
@@ -225,6 +233,18 @@ class ImportService {
                 updatedAt: Date.now(),
             })
             importedCount++
+        }
+
+        // Store the original PDFs that at least one imported page points to.
+        // If that fails (storage full), the pages still work as images.
+        const used = new Set(pages.map(p => p.pdfSource?.sourceId))
+        try {
+            await db.pdfSources.bulkPut(
+                pdfSources.filter(s => used.has(s.id)).map(s => ({ ...s, projectId }))
+            )
+        } catch (err) {
+            console.warn('[ImportService] Could not store the original PDF:', err)
+            pages.forEach(p => { p.pdfSource = undefined })
         }
 
         result.imported = pages

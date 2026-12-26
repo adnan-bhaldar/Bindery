@@ -10,7 +10,7 @@ export const APP_AUTHOR = 'Bindery'
 // ─── Database ─────────────────────────────────────────────────────────────────
 
 export const DB_NAME = 'bindery-db'
-export const DB_VERSION = 1
+export const DB_VERSION = 2
 
 // ─── Storage Keys ─────────────────────────────────────────────────────────────
 

@@ -220,6 +220,9 @@ export const usePagesStore = create<PagesStore>()(
                             ...p,
                             imageBlob,
                             rotation: 0,
+                            // The original PDF page is uncropped, so export
+                            // has to use these new pixels instead.
+                            pdfSource: undefined,
                             // hash is cleared since the pixel content changed —
                             // the stale hash would otherwise cause future imports
                             // to be wrongly compared against pre-crop content.

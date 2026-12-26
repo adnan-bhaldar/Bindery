@@ -34,6 +34,13 @@ export interface ExportRecord {
     exportedAt: number
 }
 
+// The original PDF file, stored once and shared by all pages imported from it.
+export interface PdfSourceRecord {
+    id: string
+    projectId: string
+    blob: Blob
+}
+
 // ─── Database class ───────────────────────────────────────────────────────────
 
 export class BinderyDatabase extends Dexie {
@@ -46,11 +53,12 @@ export class BinderyDatabase extends Dexie {
     cache!: Table<CacheRecord>
     recovery!: Table<RecoverySnapshot>
     exports!: Table<ExportRecord>
+    pdfSources!: Table<PdfSourceRecord>
 
     constructor() {
         super(DB_NAME)
 
-        this.version(DB_VERSION).stores({
+        this.version(1).stores({
             projects: 'id, name, status, updatedAt, lastOpenedAt',
             pages: 'id, projectId, order, ocrStatus, createdAt',
             thumbnails: 'pageId, updatedAt',
@@ -60,6 +68,12 @@ export class BinderyDatabase extends Dexie {
             cache: 'key, size, createdAt, lastAccessedAt',
             recovery: 'id, projectId, timestamp',
             exports: 'id, projectId, exportedAt',
+        })
+
+        // Only the new table is listed: Dexie carries the others over, and
+        // existing projects are left as they are.
+        this.version(DB_VERSION).stores({
+            pdfSources: 'id, projectId',
         })
     }
 }
@@ -83,6 +97,7 @@ export async function clearDatabase(): Promise<void> {
             db.cache,
             db.recovery,
             db.exports,
+            db.pdfSources,
         ],
         async () => {
             await Promise.all([
@@ -93,6 +108,7 @@ export async function clearDatabase(): Promise<void> {
                 db.cache.clear(),
                 db.recovery.clear(),
                 db.exports.clear(),
+                db.pdfSources.clear(),
             ])
         }
     )
@@ -128,15 +144,17 @@ export async function getQuotaUsage(): Promise<{ usageBytes: number; quotaBytes:
 }
 
 export async function getStorageStats(): Promise<StorageStats> {
-    const [projectCount, pages, thumbnails, exportCount, estimate] = await Promise.all([
+    const [projectCount, pages, thumbnails, exportCount, estimate, pdfSources] = await Promise.all([
         db.projects.count(),
         db.pages.toArray(),
         db.thumbnails.toArray(),
         db.exports.count(),
         navigator.storage?.estimate(),
+        db.pdfSources.toArray(),
     ])
 
     const pagesBytes = pages.reduce((sum, p) => sum + (p.imageBlob?.size ?? 0), 0)
+        + pdfSources.reduce((sum, s) => sum + s.blob.size, 0)
     const thumbnailBytes = thumbnails.reduce((sum, t) => sum + (t.blob?.size ?? 0), 0)
 
     return {
