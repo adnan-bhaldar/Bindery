@@ -13,11 +13,6 @@ export interface CustomMargin {
     left: number
 }
 
-export interface PageDimensions {
-    width: number
-    height: number
-}
-
 export interface ImageMetadata {
     filename: string
     width: number
@@ -64,13 +59,6 @@ export interface Page {
 export type OCRStatus = 'idle' | 'pending' | 'processing' | 'done' | 'error'
 
 export type OCRLanguage = 'eng' | 'auto'
-
-export interface OCRResult {
-    pageId: string
-    text: string
-    confidence: number
-    language: string
-}
 
 // ─── Project ─────────────────────────────────────────────────────────────────
 
@@ -253,28 +241,6 @@ export type SidebarTab = 'pages' | 'project'
 export type WorkspaceView = 'single' | 'continuous' | 'grid'
 
 export type PropertiesPanelTab = 'page' | 'export' | 'metadata'
-
-export interface ZoomLevel {
-    value: number // 0.1 to 8.0
-    label: string // e.g. "100%"
-}
-
-// ─── Command Palette ─────────────────────────────────────────────────────────
-
-export interface CommandItem {
-    id: string
-    label: string
-    description?: string
-    icon?: string
-    shortcut?: string[]
-    group: string
-    action: () => void
-    disabled?: boolean
-}
-
-// ─── Notifications ───────────────────────────────────────────────────────────
-
-export type ToastType = 'success' | 'error' | 'warning' | 'info'
 
 // ─── Recovery ────────────────────────────────────────────────────────────────
 

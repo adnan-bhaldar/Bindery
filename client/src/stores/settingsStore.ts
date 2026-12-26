@@ -111,10 +111,3 @@ export const useSettingsStore = create<SettingsStore>()(
         }
     )
 )
-
-// ─── Selectors ────────────────────────────────────────────────────────────────
-
-export const selectSetting =
-    <K extends keyof AppSettings>(key: K) =>
-        (state: SettingsStore): AppSettings[K] =>
-            state.settings[key]

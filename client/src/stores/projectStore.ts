@@ -91,6 +91,3 @@ export const useProjectStore = create<ProjectStore>()((set) => ({
 
 export const selectProjectName = (state: ProjectStore) =>
     state.currentProject?.name ?? 'Untitled Project'
-
-export const selectHasProject = (state: ProjectStore) =>
-    state.currentProject !== null

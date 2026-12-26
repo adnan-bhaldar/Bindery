@@ -14,10 +14,10 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
     import.meta.url
 ).toString()
 
-// Pages are rendered at 3x their PDF size (about 216 DPI), so the preview stays
+// Pages are rendered at 2.4x their PDF size (about 173 DPI), so the preview stays
 // clear when zoomed. Very large pages are limited by their longest side,
 // because huge canvases use a lot of memory and fail on some phones.
-const RENDER_SCALE = 3
+const RENDER_SCALE = 2.4
 const MAX_RENDER_SIDE = 5000
 
 export interface PdfExpandProgress {

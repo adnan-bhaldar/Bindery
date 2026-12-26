@@ -114,11 +114,6 @@ export async function clearDatabase(): Promise<void> {
     )
 }
 
-export async function getDatabaseSize(): Promise<number> {
-    const estimate = await navigator.storage?.estimate()
-    return estimate?.usage ?? 0
-}
-
 export interface StorageStats {
     projectCount: number
     pageCount: number

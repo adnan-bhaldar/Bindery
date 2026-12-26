@@ -180,15 +180,6 @@ export const useExportStore = create<ExportStore>()((set, get) => ({
     },
 }))
 
-// ─── Selectors ────────────────────────────────────────────────────────────────
-
-export const selectActivePreset = (state: ExportStore) =>
-    state.presets.find((p) => p.id === state.activePresetId) ??
-    BUILT_IN_PRESETS[0]
-
-export const selectIsExporting = (state: ExportStore) =>
-    state.progress.stage !== 'idle' && state.progress.stage !== 'done'
-
 // ─── Stable hook for active preset (avoids infinite loop) ────────────────────
 import { useShallow } from 'zustand/react/shallow'
 

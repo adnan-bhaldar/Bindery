@@ -4,8 +4,6 @@ import pkg from '../../package.json'
 
 export const APP_NAME = 'Bindery'
 export const APP_VERSION = pkg.version
-export const APP_DESCRIPTION = 'Professional image to PDF converter'
-export const APP_AUTHOR = 'Bindery'
 
 // ─── Database ─────────────────────────────────────────────────────────────────
 
@@ -28,24 +26,6 @@ export const STORAGE_KEYS = {
 // StorageWarningDialog prompts the user to clear data before they hit a
 // hard write failure.
 export const STORAGE_WARNING_THRESHOLD = 0.9
-
-// ─── Layout ───────────────────────────────────────────────────────────────────
-
-export const LAYOUT = {
-    TOPNAV_HEIGHT: 48,
-    SIDEBAR_WIDTH: 260,
-    SIDEBAR_COLLAPSED_WIDTH: 0,
-    PROPERTIES_PANEL_WIDTH: 280,
-    THUMBNAIL_SIZE_SM: 80,
-    THUMBNAIL_SIZE_MD: 120,
-    THUMBNAIL_SIZE_LG: 160,
-} as const
-
-// ─── Zoom ─────────────────────────────────────────────────────────────────────
-
-export const ZOOM_LEVELS = [
-    0.1, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0,
-] as const
 
 export const ZOOM_MIN = 0.1
 export const ZOOM_MAX = 8.0
@@ -77,20 +57,6 @@ export const ACCEPTED_PDF_TYPE = { 'application/pdf': ['.pdf'] } as const
 export const ACCEPTED_IMPORT_TYPES = {
     ...ACCEPTED_IMAGE_TYPES,
     ...ACCEPTED_PDF_TYPE,
-} as const
-
-// ─── Performance ──────────────────────────────────────────────────────────────
-
-export const PERF = {
-    THUMBNAIL_CONCURRENCY: 4,
-    OCR_CONCURRENCY: 2,
-    AUTO_SAVE_INTERVAL_MS: 30_000,
-    DEBOUNCE_SEARCH_MS: 200,
-    DEBOUNCE_SETTINGS_MS: 300,
-    MAX_RECOVERY_SNAPSHOTS: 10,
-    VIRTUALIZATION_OVERSCAN: 5,
-    CACHE_MAX_SIZE_MB: 256,
-    LOW_RESOLUTION_THRESHOLD_PX: 72,
 } as const
 
 // ─── PDF Page Sizes (in points: 1pt = 1/72 inch) ─────────────────────────────
@@ -147,19 +113,6 @@ export const OCR_LANGUAGE_LABELS: Record<string, string> = {
     eng: 'English',
     auto: 'Auto Detect',
 }
-
-// ─── Error Messages ───────────────────────────────────────────────────────────
-
-export const ERROR_MESSAGES = {
-    IMPORT_FAILED: 'Failed to import one or more images.',
-    EXPORT_FAILED: 'PDF export failed. Please try again.',
-    OCR_FAILED: 'OCR processing failed for this page.',
-    SAVE_FAILED: 'Project could not be saved.',
-    DB_INIT_FAILED: 'Database failed to initialize.',
-    UNSUPPORTED_FORMAT: 'This file format is not supported.',
-    DUPLICATE_DETECTED: 'Duplicate image detected.',
-    LOW_RESOLUTION: 'Image resolution may be too low for print quality.',
-} as const
 
 // ─── API ─────────────────────────────────────────────────────────────────────
 

@@ -248,15 +248,4 @@ export const usePagesStore = create<PagesStore>()(
     }))
 )
 
-// ─── Selectors ────────────────────────────────────────────────────────────────
-
-export const selectPageById = (id: string) => (state: PagesStore) =>
-    state.pages.find((p) => p.id === id)
-
 export const selectPageCount = (state: PagesStore) => state.pages.length
-
-export const selectCoverPage = (state: PagesStore) =>
-    state.pages.find((p) => p.isCover)
-
-// Pages are kept in order inside the store — this selector is a stable identity
-export const selectSortedPages = (state: PagesStore) => state.pages
