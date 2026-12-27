@@ -6,6 +6,13 @@ release below adds functionality or fixes bugs without breaking existing
 usage, so all of them are `MINOR` or `PATCH` bumps against the `1.0.0`
 baseline.
 
+## [2.10.0]
+
+### Added
+
+- **Delete project data 3 days after export** (Settings → Export), off by default and kept on this device only. After an export you can keep the project or delete it at once, and the project panel shows the time remaining. Editing a project cancels its timer until the next export. Overdue projects are deleted when Bindery next opens
+- A warning when a page has to be left out of an exported PDF. No deletion is scheduled for such an export
+
 ## [2.9.0]
 
 ### Added

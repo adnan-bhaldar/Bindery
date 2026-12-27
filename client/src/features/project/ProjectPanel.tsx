@@ -12,6 +12,8 @@ import { projectService, formatProjectDate } from '@/services/projectService'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { useConfirm } from '@/hooks/useConfirm'
 import { toast } from 'sonner'
+import { useScheduledDeletions } from '@/hooks/useScheduledDeletions'
+import { DeletionNotice } from './DeletionNotice'
 import type { Project } from '@/types'
 
 // ─── Recent project card ──────────────────────────────────────────────────────
@@ -20,7 +22,10 @@ const RecentCard = memo(({
     project,
     onOpen,
     onDelete,
+    msLeft,
 }: {
+    // Time until auto-deletion, when one is pending
+    msLeft?: number
     project: Project
     onOpen: (p: Project) => void
     onDelete: (id: string) => void
@@ -65,6 +70,7 @@ const RecentCard = memo(({
                 <p style={{ fontSize: 10.5, color: 'var(--tx-3)', marginTop: 1 }}>
                     {project.pageCount} page{project.pageCount !== 1 ? 's' : ''} · {formatProjectDate(project)}
                 </p>
+                {msLeft !== undefined && <DeletionNotice projectId={project.id} msLeft={msLeft} />}
             </div>
 
             {/* Delete */}
@@ -102,6 +108,8 @@ export const ProjectPanel = memo(() => {
     )
     const [saving, setSaving] = useState(false)
     const confirm = useConfirm()
+    const { timers, now } = useScheduledDeletions()
+    const currentDeleteAt = currentProject ? timers.get(currentProject.id) : undefined
 
     // Load recent projects on mount
     useEffect(() => {
@@ -201,6 +209,10 @@ export const ProjectPanel = memo(() => {
                             </div>
                         </div>
 
+                        {currentDeleteAt !== undefined && (
+                            <DeletionNotice projectId={currentProject.id} msLeft={currentDeleteAt - now} />
+                        )}
+
                         {/* Actions */}
                         <div style={{ display: 'flex', gap: 5 }}>
                             <Tooltip content="Save project" shortcut="⌘S" placement="top">
@@ -259,6 +271,7 @@ export const ProjectPanel = memo(() => {
                                 <RecentCard
                                     key={p.id}
                                     project={p}
+                                    msLeft={timers.has(p.id) ? timers.get(p.id)! - now : undefined}
                                     onOpen={handleOpen}
                                     onDelete={handleDelete}
                                 />

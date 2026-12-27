@@ -8,10 +8,11 @@ interface Props {
     onDone: () => void
 }
 
+// Size and type shared by the three buttons. Colours and hover effects come
+// from the app's own button classes in index.css.
 const buttonStyle = {
-    padding: '8px 18px', borderRadius: 'var(--r-md)',
-    border: '1px solid var(--border)', background: 'var(--s3)',
-    color: 'var(--tx-1)', fontSize: 12.5, fontWeight: 600,
+    padding: '9px 18px', borderRadius: 'var(--r-md)',
+    fontSize: 12.5, fontWeight: 600,
     fontFamily: 'var(--font-sans)', cursor: 'pointer',
 } as const
 
@@ -43,9 +44,26 @@ export const ScheduledDeletionView = memo(({ deleteAt, onKeep, onDeleteNow, onDo
                 </p>
             </div>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
-                <button onClick={onDeleteNow} style={{ ...buttonStyle, color: '#f87171' }}>Delete now</button>
-                <button onClick={onKeep} style={buttonStyle}>Keep project</button>
-                <button onClick={onDone} style={{ ...buttonStyle, background: 'var(--gradient-accent)', color: '#fff', border: 'none' }}>
+                <button
+                    onClick={onDeleteNow}
+                    className="btn-red-hover"
+                    // No inline background: it would override the hover colour
+                    style={{ ...buttonStyle, border: '1px solid rgba(239,68,68,0.3)', color: '#ef4444' }}
+                >
+                    Delete now
+                </button>
+                <button
+                    onClick={onKeep}
+                    className="btn-secondary-hover"
+                    style={{ ...buttonStyle, border: '1px solid var(--border)', background: 'var(--s3)', color: 'var(--tx-1)' }}
+                >
+                    Keep project
+                </button>
+                <button
+                    onClick={onDone}
+                    className="btn-primary-glow"
+                    style={{ ...buttonStyle, border: 'none', background: 'var(--gradient-accent)', color: '#fff' }}
+                >
                     Done
                 </button>
             </div>
