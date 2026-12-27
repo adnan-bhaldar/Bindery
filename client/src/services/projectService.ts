@@ -69,6 +69,11 @@ class ProjectService {
             if (await db.deletedProjects.get(project.id)) return false
             if (keepNewer && await this.changedElsewhere(project, pages)) return false
 
+            // Always later than the stored value, so that two saves can never
+            // share a time, even within the same millisecond
+            const stored = await db.projects.get(project.id)
+            updated.updatedAt = Math.max(now, (stored?.updatedAt ?? 0) + 1)
+
             // Upsert project
             await db.projects.put(updated)
 
@@ -92,7 +97,7 @@ class ProjectService {
         })
         if (!saved) return false
 
-        this.lastSeen.set(project.id, now)
+        this.lastSeen.set(project.id, updated.updatedAt)
         localStorage.setItem(STORAGE_KEYS.LAST_PROJECT_ID, project.id)
 
         // An edit cancels a pending deletion until the next export
