@@ -31,6 +31,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     defaultFilename: 'Bindery',
     allowCustomDocumentTitle: false,
     useDefaultAuthorName: true,
+    autoDeleteAfterExport: false,
 
     // OCR
     ocrEnabled: true,

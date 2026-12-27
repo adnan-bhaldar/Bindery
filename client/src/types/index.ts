@@ -199,6 +199,7 @@ export interface AppSettings {
     defaultFilename: string
     allowCustomDocumentTitle: boolean
     useDefaultAuthorName: boolean
+    autoDeleteAfterExport: boolean // this device only, never synced
 
     // OCR
     ocrEnabled: boolean

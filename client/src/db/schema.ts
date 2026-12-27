@@ -41,6 +41,16 @@ export interface PdfSourceRecord {
     blob: Blob
 }
 
+// A project waiting to be deleted because it was exported. Kept apart from
+// the project row, so saving a project can't overwrite or revive a timer.
+export interface ScheduledDeletion {
+    projectId: string
+    exportedAt: number
+    deleteAt: number
+    // Describes the exported content; a different value means it was edited
+    fingerprint: string
+}
+
 // ─── Database class ───────────────────────────────────────────────────────────
 
 export class BinderyDatabase extends Dexie {
@@ -54,6 +64,7 @@ export class BinderyDatabase extends Dexie {
     recovery!: Table<RecoverySnapshot>
     exports!: Table<ExportRecord>
     pdfSources!: Table<PdfSourceRecord>
+    scheduledDeletions!: Table<ScheduledDeletion>
 
     constructor() {
         super(DB_NAME)
@@ -72,8 +83,12 @@ export class BinderyDatabase extends Dexie {
 
         // Only the new table is listed: Dexie carries the others over, and
         // existing projects are left as they are.
-        this.version(DB_VERSION).stores({
+        this.version(2).stores({
             pdfSources: 'id, projectId',
+        })
+
+        this.version(DB_VERSION).stores({
+            scheduledDeletions: 'projectId, deleteAt',
         })
     }
 }
@@ -98,6 +113,7 @@ export async function clearDatabase(): Promise<void> {
             db.recovery,
             db.exports,
             db.pdfSources,
+            db.scheduledDeletions,
         ],
         async () => {
             await Promise.all([
@@ -109,6 +125,7 @@ export async function clearDatabase(): Promise<void> {
                 db.recovery.clear(),
                 db.exports.clear(),
                 db.pdfSources.clear(),
+                db.scheduledDeletions.clear(),
             ])
         }
     )

@@ -17,6 +17,7 @@ import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
 import { useImport } from '@/hooks/useImport'
 import { useOCR } from '@/hooks/useOCR'
 import { useAutoSave } from '@/hooks/useAutoSave'
+import { useProjectLock } from '@/hooks/useProjectLock'
 import { useGlobalDropZone } from '@/hooks/useDropZone'
 import { useProjectStore } from '@/stores/projectStore'
 import { usePagesStore } from '@/stores/pagesStore'
@@ -50,6 +51,9 @@ export const AppShell = memo(() => {
   const currentProject = useProjectStore(s => s.currentProject)
   const pages = usePagesStore(s => s.pages)
   const setPages = usePagesStore(s => s.setPages)
+
+  // Stops another tab from auto-deleting the project that is open in this one
+  useProjectLock(currentProject?.id)
 
   // ── Save handler ────────────────────────────────────────────────────────────
   const handleSave = useCallback(async () => {

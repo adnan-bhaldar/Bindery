@@ -10,6 +10,8 @@ import { usePagesStore, selectPageCount } from '@/stores/pagesStore'
 import { useProjectStore } from '@/stores/projectStore'
 import { useSettingsStore } from '@/stores/settingsStore'
 
+import { toast } from 'sonner'
+import { deletionService } from '@/services/deletionService'
 import { pdfService } from '@/services/pdfService'
 import { Toggle } from '@/components/ui/Toggle'
 import { Tooltip } from '@/components/ui/Tooltip'
@@ -408,6 +410,7 @@ export const ExportDialog = memo(() => {
                         : (hasRealProjectName ? currentProject!.name : rawMetadata.title)),
             }
 
+            let skippedPages = 0
             const bytes = await pdfService.generate(
                 pagesForExport,
                 {
@@ -417,7 +420,8 @@ export const ExportDialog = memo(() => {
                     metadata,
                     useDefaultAuthorName: settings.useDefaultAuthorName,
                 },
-                (p) => setProgress(p)
+                (p) => setProgress(p),
+                () => { skippedPages += 1 }
             )
 
             // The timestamp is appended ONLY here, at the actual moment of
@@ -437,6 +441,21 @@ export const ExportDialog = memo(() => {
             a.download = `${downloadName}.pdf`
             a.click()
             URL.revokeObjectURL(url)
+
+            if (skippedPages > 0) {
+                toast.warning(`${skippedPages} page${skippedPages === 1 ? ' was' : 's were'} left out of the PDF`)
+            }
+
+            // Its own try: the PDF is already downloading, so a problem here
+            // must not show as a failed export
+            if (currentProject) {
+                try {
+                    await deletionService.afterExport(currentProject, pagesForExport, skippedPages)
+                } catch (err) {
+                    console.warn('[AutoDelete] Could not schedule:', err)
+                    toast.error('Exported, but automatic deletion could not be scheduled')
+                }
+            }
 
             setProgress({ stage: 'done', current: pages.length, total: pages.length, message: 'Done' })
 

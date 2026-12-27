@@ -2,6 +2,7 @@ import { db } from '@/db/schema'
 import { generateId, formatRelativeTime } from '@/lib/utils'
 import type { Project, Page } from '@/types'
 import { STORAGE_KEYS } from '@/constants'
+import { cancelIfChanged } from '@/services/deletionRules'
 
 // ─── Project service ──────────────────────────────────────────────────────────
 
@@ -73,6 +74,9 @@ class ProjectService {
         })
 
         localStorage.setItem(STORAGE_KEYS.LAST_PROJECT_ID, project.id)
+
+        // An edit cancels a pending deletion until the next export
+        await cancelIfChanged(updated, pages)
     }
 
     // ── Load ────────────────────────────────────────────────────────────────────
@@ -112,7 +116,7 @@ class ProjectService {
     async deleteProject(projectId: string): Promise<void> {
         await db.transaction(
             'rw',
-            [db.projects, db.pages, db.thumbnails, db.recovery, db.exports, db.pdfSources],
+            [db.projects, db.pages, db.thumbnails, db.recovery, db.exports, db.pdfSources, db.scheduledDeletions],
             async () => {
                 // Read pageIds INSIDE the transaction, not before it. If a
                 // saveProject() commit landed between an outside read and
@@ -135,6 +139,7 @@ class ProjectService {
                 await db.recovery.where('projectId').equals(projectId).delete()
                 await db.exports.where('projectId').equals(projectId).delete()
                 await db.pdfSources.where('projectId').equals(projectId).delete()
+                await db.scheduledDeletions.delete(projectId)
             }
         )
 
