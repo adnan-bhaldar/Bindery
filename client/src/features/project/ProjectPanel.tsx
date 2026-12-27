@@ -3,7 +3,7 @@ import { memo, useEffect, useCallback, useState } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
 import {
     Plus, Clock, Trash2,
-    FileText, Save,
+    Save,
 } from 'lucide-react'
 import { suppressNextDirtyFlag } from '@/stores/storeLinks'
 import { useProjectStore } from '@/stores/projectStore'
@@ -14,6 +14,7 @@ import { useConfirm } from '@/hooks/useConfirm'
 import { toast } from 'sonner'
 import { useScheduledDeletions } from '@/hooks/useScheduledDeletions'
 import { DeletionNotice } from './DeletionNotice'
+import { ProjectPreview } from './ProjectPreview'
 import type { Project } from '@/types'
 
 // ─── Recent project card ──────────────────────────────────────────────────────
@@ -23,7 +24,9 @@ const RecentCard = memo(({
     onOpen,
     onDelete,
     msLeft,
+    pageCount,
 }: {
+    pageCount: number
     // Time until auto-deletion, when one is pending
     msLeft?: number
     project: Project
@@ -49,15 +52,7 @@ const RecentCard = memo(({
             }}
             onClick={() => onOpen(project)}
         >
-            {/* Icon */}
-            <div style={{
-                width: 32, height: 32, borderRadius: 9,
-                background: 'var(--s4)', border: '1px solid var(--border)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                flexShrink: 0,
-            }}>
-                <FileText size={14} color="var(--tx-3)" strokeWidth={1.5} />
-            </div>
+            <ProjectPreview projectId={project.id} size={32} />
 
             {/* Info */}
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -68,7 +63,7 @@ const RecentCard = memo(({
                     {project.name}
                 </p>
                 <p style={{ fontSize: 10.5, color: 'var(--tx-3)', marginTop: 1 }}>
-                    {project.pageCount} page{project.pageCount !== 1 ? 's' : ''} · {formatProjectDate(project)}
+                    {pageCount} page{pageCount !== 1 ? 's' : ''} · {formatProjectDate(project)}
                 </p>
                 {msLeft !== undefined && <DeletionNotice projectId={project.id} msLeft={msLeft} />}
             </div>
@@ -184,14 +179,7 @@ export const ProjectPanel = memo(() => {
                         display: 'flex', flexDirection: 'column', gap: 8,
                     }}>
                         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                            <div style={{
-                                width: 36, height: 36, borderRadius: 10,
-                                background: 'var(--accent-dim)', border: '1px solid var(--accent-border)',
-                                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                flexShrink: 0,
-                            }}>
-                                <FileText size={16} color="var(--accent)" strokeWidth={1.5} />
-                            </div>
+                            <ProjectPreview projectId={currentProject.id} size={36} accent />
                             <div style={{ flex: 1, minWidth: 0 }}>
                                 <p style={{
                                     fontSize: 12.5, fontWeight: 600, color: 'var(--tx-1)',
@@ -271,6 +259,8 @@ export const ProjectPanel = memo(() => {
                                 <RecentCard
                                     key={p.id}
                                     project={p}
+                                    // The saved count lags behind for the open project
+                                    pageCount={p.id === currentProject?.id ? pageCount : p.pageCount}
                                     msLeft={timers.has(p.id) ? timers.get(p.id)! - now : undefined}
                                     onOpen={handleOpen}
                                     onDelete={handleDelete}

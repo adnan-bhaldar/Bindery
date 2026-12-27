@@ -16,6 +16,7 @@ export const CHANGELOG: ChangelogEntry[] = [
             'Exporting with it on shows the deletion date, with Keep project and Delete now',
             'The project panel shows the time remaining. Editing a project cancels its timer until you export again',
             'You are now told when a page has to be left out of an exported PDF',
+            'The project panel previews each first page, and page counts update at once',
         ],
     },
 ]
