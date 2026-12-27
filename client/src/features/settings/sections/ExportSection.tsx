@@ -86,6 +86,7 @@ const ExportSection = memo(() => {
                     last
                 >
                     <Toggle
+                        label="Delete project data 3 days after export"
                         checked={!!settings.autoDeleteAfterExport}
                         onChange={v => void handleAutoDelete(v)}
                     />

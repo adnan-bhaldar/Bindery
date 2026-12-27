@@ -3,10 +3,15 @@ import { generateId, formatRelativeTime } from '@/lib/utils'
 import type { Project, Page } from '@/types'
 import { STORAGE_KEYS } from '@/constants'
 import { cancelIfChanged } from '@/services/deletionRules'
+import { withWriteLock } from '@/services/projectLocks'
 
 // ─── Project service ──────────────────────────────────────────────────────────
 
 class ProjectService {
+    // Projects deleted since the app started. A save that was already running
+    // or queued must not write one of these back. Ids are never reused.
+    private deletedIds = new Set<string>()
+
     // ── Create ──────────────────────────────────────────────────────────────────
 
     async createProject(name = 'Untitled Project'): Promise<Project> {
@@ -41,42 +46,50 @@ class ProjectService {
     // tracked as the active project until the first autosave tick — so a
     // refresh shortly after import would find nothing to recover.
     async persistProject(project: Project): Promise<void> {
+        if (this.deletedIds.has(project.id)) return
         await db.projects.put(project)
         localStorage.setItem(STORAGE_KEYS.LAST_PROJECT_ID, project.id)
     }
 
     // ── Save ────────────────────────────────────────────────────────────────────
 
-    async saveProject(project: Project, pages: Page[]): Promise<void> {
-        const now = Date.now()
-        const updated: Project = { ...project, pageCount: pages.length, updatedAt: now, status: 'saved' }
+    // Returns false if the project has been deleted, so nothing was saved
+    async saveProject(project: Project, pages: Page[]): Promise<boolean> {
+        return withWriteLock(project.id, async () => {
+            if (this.deletedIds.has(project.id)) return false
 
-        await db.transaction('rw', [db.projects, db.pages, db.thumbnails], async () => {
-            // Upsert project
-            await db.projects.put(updated)
+            const now = Date.now()
+            const updated: Project = { ...project, pageCount: pages.length, updatedAt: now, status: 'saved' }
 
-            // Delete old pages for this project
-            const existingIds = await db.pages
-                .where('projectId').equals(project.id)
-                .primaryKeys()
-            await db.pages.bulkDelete(existingIds as string[])
+            await db.transaction('rw', [db.projects, db.pages, db.thumbnails], async () => {
+                // Upsert project
+                await db.projects.put(updated)
 
-            // Save new pages (without blob data for index — blobs stored separately)
-            await db.pages.bulkPut(pages.map(p => ({ ...p, projectId: project.id })))
+                // Delete old pages for this project
+                const existingIds = await db.pages
+                    .where('projectId').equals(project.id)
+                    .primaryKeys()
+                await db.pages.bulkDelete(existingIds as string[])
 
-            // Update thumbnails
-            const thumbEntries = pages
-                .filter(p => p.thumbnailBlob)
-                .map(p => ({ pageId: p.id, blob: p.thumbnailBlob!, updatedAt: now }))
-            if (thumbEntries.length > 0) {
-                await db.thumbnails.bulkPut(thumbEntries)
-            }
+                // Save new pages (without blob data for index — blobs stored separately)
+                await db.pages.bulkPut(pages.map(p => ({ ...p, projectId: project.id })))
+
+                // Update thumbnails
+                const thumbEntries = pages
+                    .filter(p => p.thumbnailBlob)
+                    .map(p => ({ pageId: p.id, blob: p.thumbnailBlob!, updatedAt: now }))
+                if (thumbEntries.length > 0) {
+                    await db.thumbnails.bulkPut(thumbEntries)
+                }
+            })
+
+            localStorage.setItem(STORAGE_KEYS.LAST_PROJECT_ID, project.id)
+
+            // An edit cancels a pending deletion until the next export
+            await cancelIfChanged(updated, pages)
+
+            return true
         })
-
-        localStorage.setItem(STORAGE_KEYS.LAST_PROJECT_ID, project.id)
-
-        // An edit cancels a pending deletion until the next export
-        await cancelIfChanged(updated, pages)
     }
 
     // ── Load ────────────────────────────────────────────────────────────────────
@@ -113,40 +126,50 @@ class ProjectService {
 
     // ── Delete ──────────────────────────────────────────────────────────────────
 
-    async deleteProject(projectId: string): Promise<void> {
-        await db.transaction(
-            'rw',
-            [db.projects, db.pages, db.thumbnails, db.recovery, db.exports, db.pdfSources, db.scheduledDeletions],
-            async () => {
-                // Read pageIds INSIDE the transaction, not before it. If a
-                // saveProject() commit landed between an outside read and
-                // this transaction starting, an outside-read list would be
-                // stale — deleting the project with old IDs and orphaning
-                // any pages/thumbnails written by that concurrent save.
-                // Reading here guarantees we see whatever the DB actually
-                // holds at the moment this transaction runs.
-                const pageIds = await db.pages
-                    .where('projectId').equals(projectId)
-                    .primaryKeys()
+    // The guard runs inside the transaction: if it returns false, nothing is
+    // deleted and the method returns false
+    async deleteProject(projectId: string, guard?: () => Promise<boolean>): Promise<boolean> {
+        return withWriteLock(projectId, async () => {
+            const deleted = await db.transaction(
+                'rw',
+                [db.projects, db.pages, db.thumbnails, db.recovery, db.exports, db.pdfSources, db.scheduledDeletions],
+                async () => {
+                    if (guard && !(await guard())) return false
 
-                await db.projects.delete(projectId)
-                await db.pages.bulkDelete(pageIds as string[])
-                await db.thumbnails.where('pageId').anyOf(pageIds as string[]).delete()
-                // Recovery snapshots and export-history records both carry
-                // a projectId but were previously never cleaned up here —
-                // they'd silently keep accumulating in IndexedDB forever,
-                // even for a project the user explicitly deleted.
-                await db.recovery.where('projectId').equals(projectId).delete()
-                await db.exports.where('projectId').equals(projectId).delete()
-                await db.pdfSources.where('projectId').equals(projectId).delete()
-                await db.scheduledDeletions.delete(projectId)
+                    // Read pageIds INSIDE the transaction, not before it. If a
+                    // saveProject() commit landed between an outside read and
+                    // this transaction starting, an outside-read list would be
+                    // stale — deleting the project with old IDs and orphaning
+                    // any pages/thumbnails written by that concurrent save.
+                    // Reading here guarantees we see whatever the DB actually
+                    // holds at the moment this transaction runs.
+                    const pageIds = await db.pages
+                        .where('projectId').equals(projectId)
+                        .primaryKeys()
+
+                    await db.projects.delete(projectId)
+                    await db.pages.bulkDelete(pageIds as string[])
+                    await db.thumbnails.where('pageId').anyOf(pageIds as string[]).delete()
+                    // Recovery snapshots and export-history records both carry
+                    // a projectId but were previously never cleaned up here —
+                    // they'd silently keep accumulating in IndexedDB forever,
+                    // even for a project the user explicitly deleted.
+                    await db.recovery.where('projectId').equals(projectId).delete()
+                    await db.exports.where('projectId').equals(projectId).delete()
+                    await db.pdfSources.where('projectId').equals(projectId).delete()
+                    await db.scheduledDeletions.delete(projectId)
+                    return true
+                }
+            )
+            if (!deleted) return false
+            this.deletedIds.add(projectId)
+
+            const lastId = localStorage.getItem(STORAGE_KEYS.LAST_PROJECT_ID)
+            if (lastId === projectId) {
+                localStorage.removeItem(STORAGE_KEYS.LAST_PROJECT_ID)
             }
-        )
-
-        const lastId = localStorage.getItem(STORAGE_KEYS.LAST_PROJECT_ID)
-        if (lastId === projectId) {
-            localStorage.removeItem(STORAGE_KEYS.LAST_PROJECT_ID)
-        }
+            return true
+        })
     }
 
     // ── Bulk delete (keep one) ──────────────────────────────────────────────────
@@ -212,25 +235,29 @@ class ProjectService {
         pageCount: number,
         maxSnapshots = 10
     ): Promise<void> {
-        const snapshot = {
-            id: generateId(),
-            projectId,
-            timestamp: Date.now(),
-            pageCount,
-            description: `Auto-saved at ${new Date().toLocaleTimeString()}`,
-        }
+        await withWriteLock(projectId, async () => {
+            if (this.deletedIds.has(projectId)) return
 
-        await db.recovery.add(snapshot)
+            const snapshot = {
+                id: generateId(),
+                projectId,
+                timestamp: Date.now(),
+                pageCount,
+                description: `Auto-saved at ${new Date().toLocaleTimeString()}`,
+            }
 
-        // Prune old snapshots
-        const all = await db.recovery
-            .where('projectId').equals(projectId)
-            .sortBy('timestamp')
+            await db.recovery.add(snapshot)
 
-        if (all.length > maxSnapshots) {
-            const toDelete = all.slice(0, all.length - maxSnapshots)
-            await db.recovery.bulkDelete(toDelete.map(s => s.id))
-        }
+            // Prune old snapshots
+            const all = await db.recovery
+                .where('projectId').equals(projectId)
+                .sortBy('timestamp')
+
+            if (all.length > maxSnapshots) {
+                const toDelete = all.slice(0, all.length - maxSnapshots)
+                await db.recovery.bulkDelete(toDelete.map(s => s.id))
+            }
+        })
     }
 
     async getRecoverySnapshots(projectId: string) {

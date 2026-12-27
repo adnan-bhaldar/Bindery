@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Toaster } from 'sonner'
 import { App } from './App'
+import { StartupScreen } from '@/components/common/StartupScreen'
 import { initCursorRefresh } from '@/lib/cursorRefresh'
 import { deletionService } from '@/services/deletionService'
 import { useSettingsStore } from '@/stores/settingsStore'
@@ -36,8 +37,10 @@ useSettingsStore.subscribe((state, previous) => {
   }
 })
 
-function render(container: HTMLElement) {
-  createRoot(container).render(
+const app = createRoot(root)
+
+function renderApp() {
+  app.render(
     <StrictMode>
       <App />
       <Toaster
@@ -61,6 +64,8 @@ function render(container: HTMLElement) {
 
 // Overdue projects are deleted before the app starts, so one can never be
 // restored and then saved again
+app.render(<StartupScreen />)
+
 deletionService.deleteOverdue()
   .catch(err => console.warn('[AutoDelete] Cleanup failed:', err))
-  .finally(() => render(root))
+  .finally(renderApp)

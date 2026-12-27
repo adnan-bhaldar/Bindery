@@ -21,6 +21,7 @@ export const DeletionNotice = memo(({ projectId, msLeft }: { projectId: string; 
     >
         <span style={{ fontSize: 10.5, color: '#f59e0b' }}>Deletes {timeLeft(msLeft)}</span>
         <button
+            className="btn-secondary-hover"
             onClick={() => {
                 deletionService.cancel(projectId)
                     .then(() => toast.success('Project kept'))

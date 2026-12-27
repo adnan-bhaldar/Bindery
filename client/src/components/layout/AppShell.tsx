@@ -17,7 +17,6 @@ import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
 import { useImport } from '@/hooks/useImport'
 import { useOCR } from '@/hooks/useOCR'
 import { useAutoSave } from '@/hooks/useAutoSave'
-import { useProjectLock } from '@/hooks/useProjectLock'
 import { useGlobalDropZone } from '@/hooks/useDropZone'
 import { useProjectStore } from '@/stores/projectStore'
 import { usePagesStore } from '@/stores/pagesStore'
@@ -25,6 +24,7 @@ import { projectService } from '@/services/projectService'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { useUIStore } from '@/stores/uiStore'
 import { suppressNextDirtyFlag } from '@/stores/storeLinks'
+import { markProjectSaved } from '@/services/projectSession'
 import { SmallScreenNotice } from '@/components/common/SmallScreenNotice'
 
 export const AppShell = memo(() => {
@@ -45,15 +45,10 @@ export const AppShell = memo(() => {
   const { progress: ocrProgress, runOCR, cancelOCR } = useOCR()
   const { settings } = useSettingsStore()
 
-  const { setCurrentProject, markSaved } = useProjectStore(
-    useShallow(s => ({ setCurrentProject: s.setCurrentProject, markSaved: s.markSaved }))
-  )
+  const setCurrentProject = useProjectStore(s => s.setCurrentProject)
   const currentProject = useProjectStore(s => s.currentProject)
   const pages = usePagesStore(s => s.pages)
   const setPages = usePagesStore(s => s.setPages)
-
-  // Stops another tab from auto-deleting the project that is open in this one
-  useProjectLock(currentProject?.id)
 
   // ── Save handler ────────────────────────────────────────────────────────────
   const handleSave = useCallback(async () => {
@@ -65,14 +60,13 @@ export const AppShell = memo(() => {
       if (pages.length > 0) {
         await projectService.saveRecoverySnapshot(currentProject.id, pages.length, settings.maxRecoverySnapshots)
       }
-      await projectService.saveProject(currentProject, pages)
-      setCurrentProject({ ...currentProject, status: 'saved' })
-      markSaved()
+      if (!(await projectService.saveProject(currentProject, pages))) return
+      markProjectSaved(currentProject, pages)
       toast.success('Project saved')
     } catch {
       toast.error('Failed to save project')
     }
-  }, [currentProject, pages, setCurrentProject, markSaved, settings.maxRecoverySnapshots])
+  }, [currentProject, pages, settings.maxRecoverySnapshots])
 
   // Guards against a second handleNewProject call landing while the first
   // is still awaiting projectService.createProject() — e.g. a fast double
@@ -110,13 +104,12 @@ export const AppShell = memo(() => {
     if (!currentProject || pages.length === 0) return
     try {
       await projectService.saveRecoverySnapshot(currentProject.id, pages.length, settings.maxRecoverySnapshots)
-      await projectService.saveProject(currentProject, pages)
-      setCurrentProject({ ...currentProject, status: 'saved' })
-      markSaved()
+      if (!(await projectService.saveProject(currentProject, pages))) return
+      markProjectSaved(currentProject, pages)
     } catch (err) {
       console.warn('[AutoSave] failed:', err)
     }
-  }, [currentProject, pages, setCurrentProject, markSaved, settings.maxRecoverySnapshots])
+  }, [currentProject, pages, settings.maxRecoverySnapshots])
 
   useAutoSave(handleAutoSave)
 

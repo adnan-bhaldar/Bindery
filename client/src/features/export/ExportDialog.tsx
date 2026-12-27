@@ -1,5 +1,6 @@
-import { memo, useCallback, useEffect } from 'react'
+import { memo, useCallback, useEffect, useRef } from 'react'
 import { useShallow } from 'zustand/react/shallow'
+import { liveQuery } from 'dexie'
 import { motion, AnimatePresence } from 'motion/react'
 import {
     X, Download, FileText, FilePen, Layers, SlidersHorizontal, ToggleLeft,
@@ -459,13 +460,15 @@ export const ExportDialog = memo(() => {
             // must not show as a failed export
             if (currentProject) {
                 try {
-                    const timer = await deletionService.afterExport(currentProject, pagesForExport, skippedPages)
-                    if (timer) {
-                        // It was just saved, so nothing is left to auto-save
-                        useProjectStore.getState().markSaved()
+                    const outcome = await deletionService.afterExport(currentProject, pagesForExport, skippedPages)
+                    if (outcome === 'changed') {
+                        toast.info('The project changed during the export, so no deletion was scheduled. Export again to schedule it.')
+                    } else if (outcome === 'unsupported') {
+                        toast.info('Automatic deletion needs a secure (https) address, so nothing was scheduled')
+                    } else if (outcome) {
                         setProgress({ stage: 'done', current: pages.length, total: pages.length, message: 'Done' })
                         // Stay open, to offer Keep and Delete now
-                        setScheduled(timer)
+                        setScheduled(outcome)
                         return
                     }
                 } catch (err) {
@@ -489,12 +492,32 @@ export const ExportDialog = memo(() => {
         }
     }, [pages, preset, filename, currentProject, settings, closeDialog, resetProgress, setProgress, setScheduled])
 
+    // The timer can be cancelled while this view is open: by an edit (such as
+    // OCR finishing), by the setting, or from another tab
+    const deleting = useRef(false)
+
+    useEffect(() => {
+        if (!isDialogOpen || !scheduled) return
+        const subscription = liveQuery(() => deletionService.get(scheduled.projectId)).subscribe({
+            next: current => {
+                // Closing the dialog ourselves (Keep, Delete now) is not news
+                if (deleting.current || !useExportStore.getState().isDialogOpen) return
+                if (current?.exportedAt === scheduled.exportedAt) return
+                setScheduled(null)
+                resetProgress()
+                toast.info('The automatic deletion was cancelled')
+            },
+            error: err => console.warn('[AutoDelete] Could not read the timer:', err),
+        })
+        return () => subscription.unsubscribe()
+    }, [isDialogOpen, scheduled, setScheduled, resetProgress])
+
     const handleKeep = useCallback(async () => {
         if (!scheduled) return
+        closeDialog()
         try {
             await deletionService.cancel(scheduled.projectId)
             toast.success('Project kept')
-            closeDialog()
         } catch {
             toast.error('Could not cancel the deletion')
         }
@@ -503,34 +526,45 @@ export const ExportDialog = memo(() => {
     const handleDeleteNow = useCallback(async () => {
         if (!scheduled) return
         const id = scheduled.projectId
+        // The scheduled project's own name: another one may be open by now
+        const name = (await projectService.getProject(id))?.name
         const ok = await confirm({
             title: 'Delete project now?',
-            message: `"${currentProject?.name ?? 'This project'}" will be permanently deleted from this browser. Make sure the PDF was saved first. This cannot be undone.`,
+            message: `"${name ?? 'This project'}" will be permanently deleted from this browser. Make sure the PDF was saved first. This cannot be undone.`,
             confirmLabel: 'Delete now',
             cancelLabel: 'Cancel',
             variant: 'danger',
         })
         if (!ok) return
         try {
-            if (await deletionService.isOpenInAnotherTab(id)) {
+            // Deleting removes the timer too; that is not a cancellation
+            deleting.current = true
+            const result = await deletionService.deleteNow(scheduled)
+            if (result === 'open-elsewhere') {
                 toast.error('This project is open in another tab. Close that tab first.')
                 return
             }
             closeDialog()
-            // Empty the workspace first, so auto-save can't write the
-            // project back and undo can't bring its pages back
-            useProjectStore.getState().setCurrentProject(null)
-            suppressNextDirtyFlag()
-            usePagesStore.getState().clearPages()
-            useHistoryStore.getState().clear()
-            useSelectionStore.getState().deselectAll()
-            await projectService.deleteProject(id)
+            if (result === 'changed') {
+                toast.info('The project was kept: it changed, or the deletion was cancelled')
+                return
+            }
+            // Empty the workspace, unless a different project was opened
+            if (useProjectStore.getState().currentProject?.id === id) {
+                useProjectStore.getState().setCurrentProject(null)
+                suppressNextDirtyFlag()
+                usePagesStore.getState().clearPages()
+                useHistoryStore.getState().clear()
+                useSelectionStore.getState().deselectAll()
+            }
             useProjectStore.getState().removeRecentProject(id)
             toast.success('Project deleted')
         } catch {
             toast.error('Failed to delete project')
+        } finally {
+            deleting.current = false
         }
-    }, [scheduled, currentProject, confirm, closeDialog])
+    }, [scheduled, confirm, closeDialog])
 
     const isExporting = progress.stage !== 'idle' && progress.stage !== 'done'
 

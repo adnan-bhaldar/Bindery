@@ -1,4 +1,3 @@
-import { useShallow } from 'zustand/react/shallow'
 import { memo, useEffect, useCallback, useState } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
 import {
@@ -9,6 +8,7 @@ import { suppressNextDirtyFlag } from '@/stores/storeLinks'
 import { useProjectStore } from '@/stores/projectStore'
 import { usePagesStore } from '@/stores/pagesStore'
 import { projectService, formatProjectDate } from '@/services/projectService'
+import { openProject, markProjectSaved } from '@/services/projectSession'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { useConfirm } from '@/hooks/useConfirm'
 import { toast } from 'sonner'
@@ -98,9 +98,7 @@ RecentCard.displayName = 'RecentCard'
 export const ProjectPanel = memo(() => {
     const { currentProject, setCurrentProject, recentProjects, setRecentProjects, removeRecentProject } = useProjectStore()
     const pageCount = usePagesStore(s => s.pages.length)
-    const { setPages, clearPages } = usePagesStore(
-        useShallow(s => ({ setPages: s.setPages, clearPages: s.clearPages }))
-    )
+    const clearPages = usePagesStore(s => s.clearPages)
     const [saving, setSaving] = useState(false)
     const confirm = useConfirm()
     const { timers, now } = useScheduledDeletions()
@@ -126,27 +124,27 @@ export const ProjectPanel = memo(() => {
         }
         setSaving(true)
         try {
-            await projectService.saveProject(useProjectStore.getState().currentProject!, usePagesStore.getState().pages)
-            setCurrentProject({ ...currentProject, status: 'saved' })
+            const project = useProjectStore.getState().currentProject!
+            const pages = usePagesStore.getState().pages
+            if (!(await projectService.saveProject(project, pages))) return
+            markProjectSaved(project, pages)
             toast.success('Project saved')
         } catch {
             toast.error('Failed to save project')
         } finally {
             setSaving(false)
         }
-    }, [currentProject, setCurrentProject])
+    }, [currentProject])
 
     const handleOpen = useCallback(async (project: Project) => {
         try {
-            const result = await projectService.loadProject(project.id)
+            const result = await openProject(project.id)
             if (!result) { toast.error('Project not found'); return }
-            setCurrentProject(result.project)
-            suppressNextDirtyFlag(); setPages(result.pages)
             toast.success(`Opened "${result.project.name}"`)
         } catch {
             toast.error('Failed to open project')
         }
-    }, [setCurrentProject, setPages])
+    }, [])
 
     const handleDelete = useCallback(async (id: string) => {
         const project = recentProjects.find(p => p.id === id)

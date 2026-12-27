@@ -39,6 +39,8 @@ export interface Page {
     order: number
     rotation: PageRotation
     imageBlob: Blob
+    // Set when the pixels are replaced (crop)
+    imageRevision?: number
     thumbnailBlob?: Blob
     thumbnailUrl?: string
     imageUrl?: string
