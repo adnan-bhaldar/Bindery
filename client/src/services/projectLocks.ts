@@ -1,9 +1,6 @@
-// Cross-tab coordination with the Web Locks API. Two locks per project:
-//  "project" - held (shared) by every tab that has the project open.
-//              Deleting it needs the lock exclusively.
-//  "write"   - taken for each save or delete, so the two never overlap.
+// Cross-tab coordination with the Web Locks API. Every tab that has a project
+// open holds its lock (shared). Deleting it needs the lock exclusively.
 const openLockName = (projectId: string) => `bindery:project:${projectId}`
-const writeLockName = (projectId: string) => `bindery:write:${projectId}`
 
 // Web Locks are missing on insecure (plain http) addresses
 export const locksSupported = () => !!navigator.locks
@@ -73,21 +70,4 @@ export async function ifNotOpen(projectId: string, task: () => Promise<void>): P
         await task()
     })
     return ran
-}
-
-// Without Web Locks, this at least orders the writes within one tab
-const queues = new Map<string, Promise<unknown>>()
-
-export async function withWriteLock<T>(projectId: string, task: () => Promise<T>): Promise<T> {
-    let result!: T
-    const run = async () => { result = await task() }
-
-    if (locksSupported()) {
-        await navigator.locks.request(writeLockName(projectId), run)
-    } else {
-        const next = (queues.get(projectId) ?? Promise.resolve()).then(run)
-        queues.set(projectId, next.catch(() => { }))
-        await next
-    }
-    return result
 }

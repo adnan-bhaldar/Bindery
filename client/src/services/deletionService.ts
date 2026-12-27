@@ -1,8 +1,8 @@
 import { db, type ScheduledDeletion } from '@/db/schema'
 import { projectService } from '@/services/projectService'
 import { fingerprint } from '@/services/deletionRules'
-import { markProjectSaved } from '@/services/projectSession'
-import { holdProject, ifNotOpen, locksSupported, releaseProject } from '@/services/projectLocks'
+import { deleteUnlessOpenElsewhere, markProjectSaved, type DeleteResult } from '@/services/projectSession'
+import { ifNotOpen, locksSupported } from '@/services/projectLocks'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { useProjectStore } from '@/stores/projectStore'
 import { usePagesStore } from '@/stores/pagesStore'
@@ -13,9 +13,11 @@ import type { Page, Project } from '@/types'
 // 'unsupported': this browser cannot tell which projects are open
 export type ExportOutcome = ScheduledDeletion | 'changed' | 'unsupported' | null
 
-export type DeleteNowResult = 'deleted' | 'open-elsewhere' | 'changed'
-
-const isEnabled = () => !!useSettingsStore.getState().settings.autoDeleteAfterExport
+// Reads the stored value first: another tab may have just changed it
+const isEnabled = () => {
+    void useSettingsStore.persist.rehydrate()
+    return !!useSettingsStore.getState().settings.autoDeleteAfterExport
+}
 
 class DeletionService {
     // Call after the download has started. Returns the new timer, or why
@@ -100,25 +102,8 @@ class DeletionService {
         return true
     }
 
-    async deleteNow(scheduled: ScheduledDeletion): Promise<DeleteNowResult> {
-        const id = scheduled.projectId
-        // (the cast stops TypeScript assuming it can never change below)
-        let result = 'open-elsewhere' as DeleteNowResult
-
-        // Give up this tab's own lock, then ask for the project exclusively.
-        // That only succeeds if no other tab has it open.
-        await releaseProject(id)
-        try {
-            await ifNotOpen(id, async () => {
-                const deleted = await projectService.deleteProject(id, () => this.stillDeletable(scheduled))
-                result = deleted ? 'deleted' : 'changed'
-            })
-        } finally {
-            if (result !== 'deleted' && useProjectStore.getState().currentProject?.id === id) {
-                await holdProject(id)
-            }
-        }
-        return result
+    deleteNow(scheduled: ScheduledDeletion): Promise<DeleteResult> {
+        return deleteUnlessOpenElsewhere(scheduled.projectId, () => this.stillDeletable(scheduled))
     }
 
     // Returns how many projects were deleted

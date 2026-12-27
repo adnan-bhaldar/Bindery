@@ -24,7 +24,7 @@ import { projectService } from '@/services/projectService'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { useUIStore } from '@/stores/uiStore'
 import { suppressNextDirtyFlag } from '@/stores/storeLinks'
-import { markProjectSaved } from '@/services/projectSession'
+import { saveWorkspace } from '@/services/projectSession'
 import { SmallScreenNotice } from '@/components/common/SmallScreenNotice'
 
 export const AppShell = memo(() => {
@@ -60,9 +60,7 @@ export const AppShell = memo(() => {
       if (pages.length > 0) {
         await projectService.saveRecoverySnapshot(currentProject.id, pages.length, settings.maxRecoverySnapshots)
       }
-      if (!(await projectService.saveProject(currentProject, pages))) return
-      markProjectSaved(currentProject, pages)
-      toast.success('Project saved')
+      if (await saveWorkspace(currentProject, pages)) toast.success('Project saved')
     } catch {
       toast.error('Failed to save project')
     }
@@ -104,8 +102,7 @@ export const AppShell = memo(() => {
     if (!currentProject || pages.length === 0) return
     try {
       await projectService.saveRecoverySnapshot(currentProject.id, pages.length, settings.maxRecoverySnapshots)
-      if (!(await projectService.saveProject(currentProject, pages))) return
-      markProjectSaved(currentProject, pages)
+      await saveWorkspace(currentProject, pages)
     } catch (err) {
       console.warn('[AutoSave] failed:', err)
     }

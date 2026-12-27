@@ -8,7 +8,7 @@ export const APP_VERSION = pkg.version
 // ─── Database ─────────────────────────────────────────────────────────────────
 
 export const DB_NAME = 'bindery-db'
-export const DB_VERSION = 3
+export const DB_VERSION = 4
 
 // How long after an export a project is deleted, when the user has turned
 // that on. In development, VITE_DELETE_DELAY_MS shortens it for testing.

@@ -51,6 +51,11 @@ export interface ScheduledDeletion {
     fingerprint: string
 }
 
+// Ids of deleted projects, so a tab still showing one cannot write it back
+export interface DeletedProject {
+    projectId: string
+}
+
 // ─── Database class ───────────────────────────────────────────────────────────
 
 export class BinderyDatabase extends Dexie {
@@ -65,6 +70,7 @@ export class BinderyDatabase extends Dexie {
     exports!: Table<ExportRecord>
     pdfSources!: Table<PdfSourceRecord>
     scheduledDeletions!: Table<ScheduledDeletion>
+    deletedProjects!: Table<DeletedProject>
 
     constructor() {
         super(DB_NAME)
@@ -87,8 +93,12 @@ export class BinderyDatabase extends Dexie {
             pdfSources: 'id, projectId',
         })
 
-        this.version(DB_VERSION).stores({
+        this.version(3).stores({
             scheduledDeletions: 'projectId, deleteAt',
+        })
+
+        this.version(DB_VERSION).stores({
+            deletedProjects: 'projectId',
         })
     }
 }
@@ -114,8 +124,13 @@ export async function clearDatabase(): Promise<void> {
             db.exports,
             db.pdfSources,
             db.scheduledDeletions,
+            db.deletedProjects,
         ],
         async () => {
+            // Recorded, so other open tabs cannot write these projects back
+            const ids = await db.projects.toCollection().primaryKeys()
+            await db.deletedProjects.bulkPut(ids.map(id => ({ projectId: String(id) })))
+
             await Promise.all([
                 db.projects.clear(),
                 db.pages.clear(),

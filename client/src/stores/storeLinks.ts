@@ -1,5 +1,6 @@
 import { usePagesStore } from './pagesStore'
 import { useProjectStore } from './projectStore'
+import { useHistoryStore } from './historyStore'
 import { db } from '@/db/schema'
 import { sameContent, sameDetails } from '@/services/deletionRules'
 import { holdProject, releaseOtherProjects } from '@/services/projectLocks'
@@ -48,6 +49,8 @@ useProjectStore.subscribe((state, previous) => {
   const before = previous.currentProject
 
   if (now?.id !== before?.id) {
+    // Undo must never bring another project's pages into this one
+    useHistoryStore.getState().clear()
     releaseOtherProjects(now?.id)
     if (now) void holdProject(now.id)
     return

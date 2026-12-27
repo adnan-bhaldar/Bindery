@@ -14,9 +14,6 @@ import { useSettingsStore } from '@/stores/settingsStore'
 import { toast } from 'sonner'
 import { deletionService } from '@/services/deletionService'
 import { projectService } from '@/services/projectService'
-import { useHistoryStore } from '@/stores/historyStore'
-import { useSelectionStore } from '@/stores/selectionStore'
-import { suppressNextDirtyFlag } from '@/stores/storeLinks'
 import { useConfirm } from '@/hooks/useConfirm'
 import { ScheduledDeletionView } from './ScheduledDeletionView'
 import { pdfService } from '@/services/pdfService'
@@ -526,8 +523,9 @@ export const ExportDialog = memo(() => {
     const handleDeleteNow = useCallback(async () => {
         if (!scheduled) return
         const id = scheduled.projectId
-        // The scheduled project's own name: another one may be open by now
-        const name = (await projectService.getProject(id))?.name
+        // The scheduled project's own name: another one may be open by now.
+        // If it cannot be read, the confirmation still appears without it.
+        const name = (await projectService.getProject(id).catch(() => null))?.name
         const ok = await confirm({
             title: 'Delete project now?',
             message: `"${name ?? 'This project'}" will be permanently deleted from this browser. Make sure the PDF was saved first. This cannot be undone.`,
@@ -545,17 +543,9 @@ export const ExportDialog = memo(() => {
                 return
             }
             closeDialog()
-            if (result === 'changed') {
+            if (result === 'kept') {
                 toast.info('The project was kept: it changed, or the deletion was cancelled')
                 return
-            }
-            // Empty the workspace, unless a different project was opened
-            if (useProjectStore.getState().currentProject?.id === id) {
-                useProjectStore.getState().setCurrentProject(null)
-                suppressNextDirtyFlag()
-                usePagesStore.getState().clearPages()
-                useHistoryStore.getState().clear()
-                useSelectionStore.getState().deselectAll()
             }
             useProjectStore.getState().removeRecentProject(id)
             toast.success('Project deleted')

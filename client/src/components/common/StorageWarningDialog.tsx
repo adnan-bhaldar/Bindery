@@ -3,7 +3,8 @@ import { motion, AnimatePresence } from 'motion/react'
 import { HardDrive, Trash2, X } from 'lucide-react'
 import { useStorageWarning } from '@/hooks/useStorageWarning'
 import { useProjectStore } from '@/stores/projectStore'
-import { projectService } from '@/services/projectService'
+import { deleteOtherProjects } from '@/services/projectSession'
+import { locksSupported } from '@/services/projectLocks'
 import { clearDatabase } from '@/db/schema'
 import { toast } from 'sonner'
 
@@ -249,8 +250,18 @@ export const StorageWarningDialog = memo(() => {
         setClearing(true)
         try {
             if (mode === 'others' && currentProject) {
-                const count = await projectService.deleteAllProjectsExcept(currentProject.id)
-                toast.success(count > 0 ? `Cleared ${count} other project${count === 1 ? '' : 's'}` : 'Nothing else to clear')
+                const { deleted, skipped } = await deleteOtherProjects(currentProject.id)
+                if (skipped > 0) {
+                    toast.warning(locksSupported()
+                        ? `Cleared ${deleted}. Kept ${skipped} open in another tab.`
+                        : 'Other projects were not cleared: this needs a secure (https) address')
+                    // No reload, so the message stays readable
+                    await refresh()
+                    setClearing(false)
+                    setShowConfirm(false)
+                    return
+                }
+                toast.success(deleted > 0 ? `Cleared ${deleted} other project${deleted === 1 ? '' : 's'}` : 'Nothing else to clear')
             } else {
                 await clearDatabase()
                 toast.success('All local data cleared')

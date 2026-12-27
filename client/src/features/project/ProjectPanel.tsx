@@ -8,7 +8,7 @@ import { suppressNextDirtyFlag } from '@/stores/storeLinks'
 import { useProjectStore } from '@/stores/projectStore'
 import { usePagesStore } from '@/stores/pagesStore'
 import { projectService, formatProjectDate } from '@/services/projectService'
-import { openProject, markProjectSaved } from '@/services/projectSession'
+import { openProject, saveWorkspace, deleteUnlessOpenElsewhere } from '@/services/projectSession'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { useConfirm } from '@/hooks/useConfirm'
 import { toast } from 'sonner'
@@ -126,9 +126,7 @@ export const ProjectPanel = memo(() => {
         try {
             const project = useProjectStore.getState().currentProject!
             const pages = usePagesStore.getState().pages
-            if (!(await projectService.saveProject(project, pages))) return
-            markProjectSaved(project, pages)
-            toast.success('Project saved')
+            if (await saveWorkspace(project, pages)) toast.success('Project saved')
         } catch {
             toast.error('Failed to save project')
         } finally {
@@ -157,7 +155,10 @@ export const ProjectPanel = memo(() => {
         })
         if (!ok) return
         try {
-            await projectService.deleteProject(id)
+            if (await deleteUnlessOpenElsewhere(id) === 'open-elsewhere') {
+                toast.error('This project is open in another tab. Close that tab first.')
+                return
+            }
             removeRecentProject(id)
             toast.success('Project deleted')
         } catch {

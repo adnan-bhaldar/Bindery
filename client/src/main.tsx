@@ -6,6 +6,7 @@ import { StartupScreen } from '@/components/common/StartupScreen'
 import { initCursorRefresh } from '@/lib/cursorRefresh'
 import { deletionService } from '@/services/deletionService'
 import { useSettingsStore } from '@/stores/settingsStore'
+import { STORAGE_KEYS } from '@/constants'
 import '@/stores/storeLinks'
 import './index.css'
 
@@ -28,6 +29,12 @@ document.addEventListener('contextmenu', (e) => e.preventDefault())
 // })
 
 initCursorRefresh()
+
+// Picks up settings changed in another tab. Without this, a later change here
+// would write this tab's old values back over them.
+window.addEventListener('storage', (e) => {
+  if (e.key === STORAGE_KEYS.SETTINGS) void useSettingsStore.persist.rehydrate()
+})
 
 // Turning the setting off, including by resetting all settings, cancels
 // every pending deletion
