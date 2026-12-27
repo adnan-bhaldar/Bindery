@@ -18,26 +18,29 @@ async function ifNotOpen(projectId: string, task: () => Promise<void>): Promise<
 }
 
 class DeletionService {
-    // Call after the download has started
-    async afterExport(project: Project, pages: Page[], skippedPages: number): Promise<void> {
-        if (!useSettingsStore.getState().settings.autoDeleteAfterExport) return
+    // Call after the download has started. Returns the new timer, or null
+    // if none was started.
+    async afterExport(project: Project, pages: Page[], skippedPages: number): Promise<ScheduledDeletion | null> {
+        if (!useSettingsStore.getState().settings.autoDeleteAfterExport) return null
 
         // An incomplete PDF is no reason to delete the originals
         if (skippedPages > 0) {
             await this.cancel(project.id)
-            return
+            return null
         }
 
         // Save first, so what is stored is what was exported
         await projectService.saveProject(project, pages)
 
         const now = Date.now()
-        await db.scheduledDeletions.put({
+        const scheduled: ScheduledDeletion = {
             projectId: project.id,
             exportedAt: now,
             deleteAt: now + DELETE_AFTER_EXPORT_MS,
             fingerprint: fingerprint(project, pages),
-        })
+        }
+        await db.scheduledDeletions.put(scheduled)
+        return scheduled
     }
 
     get(projectId: string): Promise<ScheduledDeletion | undefined> {
@@ -50,6 +53,14 @@ class DeletionService {
 
     async cancelAll(): Promise<void> {
         await db.scheduledDeletions.clear()
+    }
+
+    // True if a tab other than this one has the project open. This tab holds
+    // one lock of its own for the project it is showing.
+    async isOpenInAnotherTab(projectId: string): Promise<boolean> {
+        if (!navigator.locks) return false
+        const { held = [] } = await navigator.locks.query()
+        return held.filter(lock => lock.name === projectLockName(projectId)).length > 1
     }
 
     // Returns how many projects were deleted

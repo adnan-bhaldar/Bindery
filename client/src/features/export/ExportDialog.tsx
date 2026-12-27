@@ -12,6 +12,12 @@ import { useSettingsStore } from '@/stores/settingsStore'
 
 import { toast } from 'sonner'
 import { deletionService } from '@/services/deletionService'
+import { projectService } from '@/services/projectService'
+import { useHistoryStore } from '@/stores/historyStore'
+import { useSelectionStore } from '@/stores/selectionStore'
+import { suppressNextDirtyFlag } from '@/stores/storeLinks'
+import { useConfirm } from '@/hooks/useConfirm'
+import { ScheduledDeletionView } from './ScheduledDeletionView'
 import { pdfService } from '@/services/pdfService'
 import { Toggle } from '@/components/ui/Toggle'
 import { Tooltip } from '@/components/ui/Tooltip'
@@ -356,6 +362,9 @@ export const ExportDialog = memo(() => {
             progress: s.progress,
         }))
     )
+    const scheduled = useExportStore((s) => s.scheduled)
+    const setScheduled = useExportStore((s) => s.setScheduled)
+    const confirm = useConfirm()
     const preset = useActivePreset()
     const pages = usePagesStore((s) => s.pages)
     const pageCount = usePagesStore(selectPageCount)
@@ -450,7 +459,15 @@ export const ExportDialog = memo(() => {
             // must not show as a failed export
             if (currentProject) {
                 try {
-                    await deletionService.afterExport(currentProject, pagesForExport, skippedPages)
+                    const timer = await deletionService.afterExport(currentProject, pagesForExport, skippedPages)
+                    if (timer) {
+                        // It was just saved, so nothing is left to auto-save
+                        useProjectStore.getState().markSaved()
+                        setProgress({ stage: 'done', current: pages.length, total: pages.length, message: 'Done' })
+                        // Stay open, to offer Keep and Delete now
+                        setScheduled(timer)
+                        return
+                    }
                 } catch (err) {
                     console.warn('[AutoDelete] Could not schedule:', err)
                     toast.error('Exported, but automatic deletion could not be scheduled')
@@ -470,7 +487,50 @@ export const ExportDialog = memo(() => {
                 error: err instanceof Error ? err.message : 'Unknown error',
             })
         }
-    }, [pages, preset, filename, currentProject, settings, closeDialog, resetProgress, setProgress])
+    }, [pages, preset, filename, currentProject, settings, closeDialog, resetProgress, setProgress, setScheduled])
+
+    const handleKeep = useCallback(async () => {
+        if (!scheduled) return
+        try {
+            await deletionService.cancel(scheduled.projectId)
+            toast.success('Project kept')
+            closeDialog()
+        } catch {
+            toast.error('Could not cancel the deletion')
+        }
+    }, [scheduled, closeDialog])
+
+    const handleDeleteNow = useCallback(async () => {
+        if (!scheduled) return
+        const id = scheduled.projectId
+        const ok = await confirm({
+            title: 'Delete project now?',
+            message: `"${currentProject?.name ?? 'This project'}" will be permanently deleted from this browser. Make sure the PDF was saved first. This cannot be undone.`,
+            confirmLabel: 'Delete now',
+            cancelLabel: 'Cancel',
+            variant: 'danger',
+        })
+        if (!ok) return
+        try {
+            if (await deletionService.isOpenInAnotherTab(id)) {
+                toast.error('This project is open in another tab. Close that tab first.')
+                return
+            }
+            closeDialog()
+            // Empty the workspace first, so auto-save can't write the
+            // project back and undo can't bring its pages back
+            useProjectStore.getState().setCurrentProject(null)
+            suppressNextDirtyFlag()
+            usePagesStore.getState().clearPages()
+            useHistoryStore.getState().clear()
+            useSelectionStore.getState().deselectAll()
+            await projectService.deleteProject(id)
+            useProjectStore.getState().removeRecentProject(id)
+            toast.success('Project deleted')
+        } catch {
+            toast.error('Failed to delete project')
+        }
+    }, [scheduled, currentProject, confirm, closeDialog])
 
     const isExporting = progress.stage !== 'idle' && progress.stage !== 'done'
 
@@ -550,9 +610,18 @@ export const ExportDialog = memo(() => {
                                 onFilenameChange={setFilename}
                             />
 
+                            {scheduled && (
+                                <ScheduledDeletionView
+                                    deleteAt={scheduled.deleteAt}
+                                    onKeep={() => void handleKeep()}
+                                    onDeleteNow={() => void handleDeleteNow()}
+                                    onDone={closeDialog}
+                                />
+                            )}
+
                             {/* Export progress overlay */}
                             <AnimatePresence>
-                                {(isExporting || progress.stage === 'done') && (
+                                {!scheduled && (isExporting || progress.stage === 'done') && (
                                     <motion.div
                                         initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
                                         style={{ position: 'absolute', inset: 0 }}
@@ -563,9 +632,9 @@ export const ExportDialog = memo(() => {
                             </AnimatePresence>
                         </div>
 
-                        {/* Footer */}
+                        {/* Footer: the timer view has its own buttons */}
                         <div style={{
-                            display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 10,
+                            display: scheduled ? 'none' : 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 10,
                             padding: '14px 20px', borderTop: '1px solid var(--border)',
                             flexShrink: 0,
                         }}>

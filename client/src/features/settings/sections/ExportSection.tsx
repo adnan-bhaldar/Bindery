@@ -1,11 +1,29 @@
 import { memo } from 'react'
-import { Download, FilePen, UserPen } from 'lucide-react'
+import { Download, FilePen, Trash2, UserPen } from 'lucide-react'
+import { useConfirm } from '@/hooks/useConfirm'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { Toggle } from '@/components/ui/Toggle'
 import { Card, CardRow } from '../primitives'
 
 const ExportSection = memo(() => {
     const { settings, updateSetting } = useSettingsStore()
+    const confirm = useConfirm()
+
+    // Turning it on needs a yes; turning it off cancels every timer (main.tsx)
+    const handleAutoDelete = async (on: boolean) => {
+        if (on) {
+            const ok = await confirm({
+                title: 'Delete projects after export?',
+                message: '3 days after a successful export, that project\'s pages, original PDFs and recovery data are permanently deleted from this browser. Editing the project cancels its timer. Keep your own copy of anything you need.',
+                confirmLabel: 'Turn on',
+                cancelLabel: 'Cancel',
+                variant: 'warning',
+            })
+            if (!ok) return
+        }
+        updateSetting('autoDeleteAfterExport', on)
+    }
+
     return (
         <div>
             <Card title="Export Defaults" icon={Download}>
@@ -56,6 +74,20 @@ const ExportSection = memo(() => {
                     <Toggle
                         checked={settings.useDefaultAuthorName}
                         onChange={v => updateSetting('useDefaultAuthorName', v)}
+                    />
+                </CardRow>
+            </Card>
+
+            <Card title="After Export" desc="Applies to this device only." icon={Trash2}>
+                <CardRow
+                    id="setting-auto-delete"
+                    label="Delete project data 3 days after export"
+                    desc="Removes an exported project from this browser. Turning this off cancels all pending deletions"
+                    last
+                >
+                    <Toggle
+                        checked={!!settings.autoDeleteAfterExport}
+                        onChange={v => void handleAutoDelete(v)}
                     />
                 </CardRow>
             </Card>

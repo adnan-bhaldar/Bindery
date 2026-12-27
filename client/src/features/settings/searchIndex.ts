@@ -97,6 +97,7 @@ export const SETTINGS_ITEMS: SettingItem[] = [
     { id: 'setting-default-filename', section: 'export', label: 'Default filename', keywords: 'export pdf file name naming pattern output name default name' },
     { id: 'setting-doc-title', section: 'export', label: 'Allow custom document title', keywords: 'title locked title pdf metadata document properties custom title' },
     { id: 'setting-default-author', section: 'export', label: 'Default author name', keywords: 'author pdf metadata creator name document properties' },
+    { id: 'setting-auto-delete', section: 'export', label: 'Delete project data 3 days after export', keywords: 'auto delete remove cleanup privacy storage shared computer after export' },
     // ocr
     { id: 'setting-enable-ocr', section: 'ocr', label: 'Enable OCR', keywords: 'extract text searchable pdf text recognition turn on ocr enable text extraction' },
     { id: 'setting-ocr-auto', section: 'ocr', label: 'Run OCR automatically', keywords: 'automatic ocr auto text extraction ocr on import' },
