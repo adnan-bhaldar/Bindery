@@ -156,7 +156,10 @@ export const SettingsDialog = memo(({ isOpen, onClose }: Props) => {
             // Overwrite the payload's theme with the real live value so a
             // save actually captures what the user currently sees.
             const liveTheme = useThemeStore.getState().theme
-            const payload = { ...settings, theme: liveTheme }
+            const payload: Partial<typeof settings> = { ...settings, theme: liveTheme }
+            // Stays on this device: another device must never start deleting
+            // projects because settings were loaded onto it
+            delete payload.autoDeleteAfterExport
             await settingsSyncService.updateRemoteSettings(payload)
             toast.success('Settings saved to your account')
         } catch (err) {
@@ -195,6 +198,7 @@ export const SettingsDialog = memo(({ isOpen, onClose }: Props) => {
             // locally is genuinely a no-op, not just an invisible same-value write.
             const currentSettings = useSettingsStore.getState().settings
             const changed = diffKeys(currentSettings, data)
+            delete changed.autoDeleteAfterExport
             const themeChanged = data.theme && data.theme !== useThemeStore.getState().theme
 
             if (Object.keys(changed).length === 0 && !themeChanged) {

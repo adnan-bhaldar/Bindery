@@ -10,12 +10,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
-        version: '2.9.0',
+        version: '2.10.0',
         highlights: [
-            'Newly imported PDF pages usually export sharp with their original text. Cropped, annotated or protected pages still export as images',
-            'PDFs imported earlier need importing again, into a new project, to get this',
-            'PDF pages look clearer in the preview',
-            'Fixed: Auto page size now keeps the original size of PDF pages',
+            'New, off by default: delete a project 3 days after you export it (Settings → Export)',
+            'Exporting with it on shows the deletion date, with Keep project and Delete now',
+            'The project panel shows the time remaining. Editing a project cancels its timer until you export again',
+            'You are now told when a page has to be left out of an exported PDF',
+            'The project panel previews each first page, and page counts update at once',
         ],
     },
 ]

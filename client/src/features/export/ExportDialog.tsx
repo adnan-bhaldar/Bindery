@@ -1,5 +1,6 @@
-import { memo, useCallback, useEffect } from 'react'
+import { memo, useCallback, useEffect, useRef } from 'react'
 import { useShallow } from 'zustand/react/shallow'
+import { liveQuery } from 'dexie'
 import { motion, AnimatePresence } from 'motion/react'
 import {
     X, Download, FileText, FilePen, Layers, SlidersHorizontal, ToggleLeft,
@@ -10,6 +11,11 @@ import { usePagesStore, selectPageCount } from '@/stores/pagesStore'
 import { useProjectStore } from '@/stores/projectStore'
 import { useSettingsStore } from '@/stores/settingsStore'
 
+import { toast } from 'sonner'
+import { deletionService } from '@/services/deletionService'
+import { projectService } from '@/services/projectService'
+import { useConfirm } from '@/hooks/useConfirm'
+import { ScheduledDeletionView } from './ScheduledDeletionView'
 import { pdfService } from '@/services/pdfService'
 import { Toggle } from '@/components/ui/Toggle'
 import { Tooltip } from '@/components/ui/Tooltip'
@@ -354,6 +360,9 @@ export const ExportDialog = memo(() => {
             progress: s.progress,
         }))
     )
+    const scheduled = useExportStore((s) => s.scheduled)
+    const setScheduled = useExportStore((s) => s.setScheduled)
+    const confirm = useConfirm()
     const preset = useActivePreset()
     const pages = usePagesStore((s) => s.pages)
     const pageCount = usePagesStore(selectPageCount)
@@ -408,6 +417,7 @@ export const ExportDialog = memo(() => {
                         : (hasRealProjectName ? currentProject!.name : rawMetadata.title)),
             }
 
+            let skippedPages = 0
             const bytes = await pdfService.generate(
                 pagesForExport,
                 {
@@ -417,7 +427,8 @@ export const ExportDialog = memo(() => {
                     metadata,
                     useDefaultAuthorName: settings.useDefaultAuthorName,
                 },
-                (p) => setProgress(p)
+                (p) => setProgress(p),
+                () => { skippedPages += 1 }
             )
 
             // The timestamp is appended ONLY here, at the actual moment of
@@ -438,6 +449,33 @@ export const ExportDialog = memo(() => {
             a.click()
             URL.revokeObjectURL(url)
 
+            if (skippedPages > 0) {
+                toast.warning(`${skippedPages} page${skippedPages === 1 ? ' was' : 's were'} left out of the PDF`)
+            }
+
+            // Its own try: the PDF is already downloading, so a problem here
+            // must not show as a failed export
+            if (currentProject) {
+                try {
+                    const outcome = await deletionService.afterExport(currentProject, pagesForExport, skippedPages)
+                    if (outcome === 'changed') {
+                        toast.info('The project changed during the export, so no deletion was scheduled. Export again to schedule it.')
+                    } else if (outcome === 'conflict') {
+                        toast.info('This project was changed in another tab, so no deletion was scheduled. Reopen it, then export again.')
+                    } else if (outcome === 'unsupported') {
+                        toast.info('Automatic deletion needs a secure (https) address, so nothing was scheduled')
+                    } else if (outcome) {
+                        setProgress({ stage: 'done', current: pages.length, total: pages.length, message: 'Done' })
+                        // Stay open, to offer Keep and Delete now
+                        setScheduled(outcome)
+                        return
+                    }
+                } catch (err) {
+                    console.warn('[AutoDelete] Could not schedule:', err)
+                    toast.error('Exported, but automatic deletion could not be scheduled')
+                }
+            }
+
             setProgress({ stage: 'done', current: pages.length, total: pages.length, message: 'Done' })
 
             setTimeout(() => {
@@ -451,7 +489,74 @@ export const ExportDialog = memo(() => {
                 error: err instanceof Error ? err.message : 'Unknown error',
             })
         }
-    }, [pages, preset, filename, currentProject, settings, closeDialog, resetProgress, setProgress])
+    }, [pages, preset, filename, currentProject, settings, closeDialog, resetProgress, setProgress, setScheduled])
+
+    // The timer can be cancelled while this view is open: by an edit (such as
+    // OCR finishing), by the setting, or from another tab
+    const deleting = useRef(false)
+
+    useEffect(() => {
+        if (!isDialogOpen || !scheduled) return
+        const subscription = liveQuery(() => deletionService.get(scheduled.projectId)).subscribe({
+            next: current => {
+                // Closing the dialog ourselves (Keep, Delete now) is not news
+                if (deleting.current || !useExportStore.getState().isDialogOpen) return
+                if (current?.exportedAt === scheduled.exportedAt) return
+                setScheduled(null)
+                resetProgress()
+                toast.info('The automatic deletion was cancelled')
+            },
+            error: err => console.warn('[AutoDelete] Could not read the timer:', err),
+        })
+        return () => subscription.unsubscribe()
+    }, [isDialogOpen, scheduled, setScheduled, resetProgress])
+
+    const handleKeep = useCallback(async () => {
+        if (!scheduled) return
+        closeDialog()
+        try {
+            await deletionService.cancel(scheduled.projectId)
+            toast.success('Project kept')
+        } catch {
+            toast.error('Could not cancel the deletion')
+        }
+    }, [scheduled, closeDialog])
+
+    const handleDeleteNow = useCallback(async () => {
+        if (!scheduled) return
+        const id = scheduled.projectId
+        // The scheduled project's own name: another one may be open by now.
+        // If it cannot be read, the confirmation still appears without it.
+        const name = (await projectService.getProject(id).catch(() => null))?.name
+        const ok = await confirm({
+            title: 'Delete project now?',
+            message: `"${name ?? 'This project'}" will be permanently deleted from this browser. Make sure the PDF was saved first. This cannot be undone.`,
+            confirmLabel: 'Delete now',
+            cancelLabel: 'Cancel',
+            variant: 'danger',
+        })
+        if (!ok) return
+        try {
+            // Deleting removes the timer too; that is not a cancellation
+            deleting.current = true
+            const result = await deletionService.deleteNow(scheduled)
+            if (result === 'open-elsewhere') {
+                toast.error('This project is open in another tab. Close that tab first.')
+                return
+            }
+            closeDialog()
+            if (result === 'kept') {
+                toast.info('The project was kept: it changed, or the deletion was cancelled')
+                return
+            }
+            useProjectStore.getState().removeRecentProject(id)
+            toast.success('Project deleted')
+        } catch {
+            toast.error('Failed to delete project')
+        } finally {
+            deleting.current = false
+        }
+    }, [scheduled, confirm, closeDialog])
 
     const isExporting = progress.stage !== 'idle' && progress.stage !== 'done'
 
@@ -531,9 +636,18 @@ export const ExportDialog = memo(() => {
                                 onFilenameChange={setFilename}
                             />
 
+                            {scheduled && (
+                                <ScheduledDeletionView
+                                    deleteAt={scheduled.deleteAt}
+                                    onKeep={() => void handleKeep()}
+                                    onDeleteNow={() => void handleDeleteNow()}
+                                    onDone={closeDialog}
+                                />
+                            )}
+
                             {/* Export progress overlay */}
                             <AnimatePresence>
-                                {(isExporting || progress.stage === 'done') && (
+                                {!scheduled && (isExporting || progress.stage === 'done') && (
                                     <motion.div
                                         initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
                                         style={{ position: 'absolute', inset: 0 }}
@@ -544,9 +658,9 @@ export const ExportDialog = memo(() => {
                             </AnimatePresence>
                         </div>
 
-                        {/* Footer */}
+                        {/* Footer: the timer view has its own buttons */}
                         <div style={{
-                            display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 10,
+                            display: scheduled ? 'none' : 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 10,
                             padding: '14px 20px', borderTop: '1px solid var(--border)',
                             flexShrink: 0,
                         }}>

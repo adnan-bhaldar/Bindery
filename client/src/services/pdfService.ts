@@ -112,7 +112,9 @@ export class PDFService {
     async generate(
         pages: Page[],
         options: ExportOptions,
-        onProgress?: ProgressCallback
+        onProgress?: ProgressCallback,
+        // Called for every page that had to be left out of the PDF
+        onSkip?: (pageNumber: number) => void
     ): Promise<Uint8Array> {
         const pdfDoc = await PDFDocument.create()
         const { preset, metadata, useDefaultAuthorName = true } = options
@@ -176,6 +178,7 @@ export class PDFService {
                     normalised = await normaliseToPdfCompatible(page.imageBlob, preset.compression)
                 } catch {
                     console.warn(`[PDF] Skipping page ${i + 1} — could not process image`)
+                    onSkip?.(i + 1)
                     continue
                 }
 
@@ -190,6 +193,7 @@ export class PDFService {
                         pdfImage = await pdfDoc.embedPng(normalised.bytes)
                     } catch {
                         console.warn(`[PDF] Could not embed page ${i + 1}`)
+                        onSkip?.(i + 1)
                         continue
                     }
                 }

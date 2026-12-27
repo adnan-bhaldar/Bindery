@@ -219,6 +219,7 @@ export const usePagesStore = create<PagesStore>()(
                         ? {
                             ...p,
                             imageBlob,
+                            imageRevision: Date.now(),
                             rotation: 0,
                             // The original PDF page is uncropped, so export
                             // has to use these new pixels instead.

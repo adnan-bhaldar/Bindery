@@ -1,6 +1,5 @@
 import { useCallback } from 'react'
 import { useHistoryStore } from '@/stores/historyStore'
-import { suppressNextDirtyFlag } from '@/stores/storeLinks'
 import { usePagesStore } from '@/stores/pagesStore'
 import { useSelectionStore } from '@/stores/selectionStore'
 import { toast } from 'sonner'
@@ -21,7 +20,6 @@ export function useUndoRedo() {
     const snapshot = historyUndo()
     if (snapshot === null) return
     const undoneEntry = entries[cursor]  // cursor still points to the entry before undo moves it
-    suppressNextDirtyFlag()
     setPages(snapshot)
     deselectAll()
     if (undoneEntry) toast.info(`Undid: ${undoneEntry.description}`)
@@ -32,7 +30,6 @@ export function useUndoRedo() {
     const snapshot = historyRedo()
     if (snapshot === null) return
     const redoneEntry = entries[cursor + 1]
-    suppressNextDirtyFlag()
     setPages(snapshot)
     deselectAll()
     if (redoneEntry) toast.info(`Redid: ${redoneEntry.description}`)

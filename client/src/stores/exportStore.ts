@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { ExportPreset, ExportOptions, ExportProgress, ExportScope } from '@/types'
+import type { ScheduledDeletion } from '@/db/schema'
 import { BUILT_IN_PRESET_IDS } from '@/constants'
 
 // ─── Built-in presets ─────────────────────────────────────────────────────────
@@ -91,9 +92,12 @@ interface ExportState {
     scope: ExportScope
     filename: string
     progress: ExportProgress
+    // Set after an export that started a deletion timer
+    scheduled: ScheduledDeletion | null
 }
 
 interface ExportActions {
+    setScheduled: (scheduled: ScheduledDeletion | null) => void
     openDialog: () => void
     closeDialog: () => void
     setScope: (scope: ExportScope) => void
@@ -126,10 +130,15 @@ export const useExportStore = create<ExportStore>()((set, get) => ({
     scope: 'all',
     filename: 'bindery-export',
     progress: INITIAL_PROGRESS,
+    scheduled: null,
 
     // ── Actions ────────────────────────────────────────────────────────────────
 
-    openDialog: () => set({ isDialogOpen: true }),
+    // Starts clean, unless the dialog is already open
+    openDialog: () => set((state) => state.isDialogOpen
+        ? state
+        : { isDialogOpen: true, progress: INITIAL_PROGRESS, scheduled: null }),
+    setScheduled: (scheduled) => set({ scheduled }),
     closeDialog: () => set({ isDialogOpen: false }),
 
     setScope: (scope) => set({ scope }),

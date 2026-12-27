@@ -2,14 +2,12 @@ import { memo, useEffect, useState, useCallback } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
 import { AlertTriangle, Clock, RotateCcw, X } from 'lucide-react'
 import { projectService } from '@/services/projectService'
-import { useProjectStore } from '@/stores/projectStore'
-import { usePagesStore } from '@/stores/pagesStore'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { useAuthStore } from '@/stores/authStore'
 import { formatRelativeTime } from '@/lib/utils'
 import { toast } from 'sonner'
 import type { RecoverySnapshot } from '@/types'
-import { suppressNextDirtyFlag } from '@/stores/storeLinks'
+import { openProject } from '@/services/projectSession'
 
 export const RecoveryDialog = memo(() => {
     const [snapshots, setSnapshots] = useState<RecoverySnapshot[]>([])
@@ -17,8 +15,6 @@ export const RecoveryDialog = memo(() => {
     const [visible, setVisible] = useState(false)
     const [restoring, setRestoring] = useState(false)
 
-    const { setCurrentProject } = useProjectStore()
-    const { setPages } = usePagesStore()
     const { settings } = useSettingsStore()
 
     useEffect(() => {
@@ -45,14 +41,12 @@ export const RecoveryDialog = memo(() => {
     const handleRestore = useCallback(async (snapshot: RecoverySnapshot) => {
         setRestoring(true)
         try {
-            const result = await projectService.loadProject(snapshot.projectId)
+            const result = await openProject(snapshot.projectId)
             if (!result) {
                 toast.error('Could not restore project')
                 setVisible(false)
                 return
             }
-            setCurrentProject(result.project)
-            suppressNextDirtyFlag(); setPages(result.pages)
             toast.success(`Restored "${result.project.name}" — ${result.pages.length} pages`)
             setVisible(false)
         } catch {
@@ -60,7 +54,7 @@ export const RecoveryDialog = memo(() => {
         } finally {
             setRestoring(false)
         }
-    }, [setCurrentProject, setPages])
+    }, [])
 
     const handleDismiss = useCallback(() => setVisible(false), [])
     const authDialogOpen = useAuthStore(s => s.dialogOpen)

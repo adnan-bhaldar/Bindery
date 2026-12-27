@@ -24,6 +24,7 @@ import { projectService } from '@/services/projectService'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { useUIStore } from '@/stores/uiStore'
 import { suppressNextDirtyFlag } from '@/stores/storeLinks'
+import { saveWorkspace } from '@/services/projectSession'
 import { SmallScreenNotice } from '@/components/common/SmallScreenNotice'
 
 export const AppShell = memo(() => {
@@ -44,9 +45,7 @@ export const AppShell = memo(() => {
   const { progress: ocrProgress, runOCR, cancelOCR } = useOCR()
   const { settings } = useSettingsStore()
 
-  const { setCurrentProject, markSaved } = useProjectStore(
-    useShallow(s => ({ setCurrentProject: s.setCurrentProject, markSaved: s.markSaved }))
-  )
+  const setCurrentProject = useProjectStore(s => s.setCurrentProject)
   const currentProject = useProjectStore(s => s.currentProject)
   const pages = usePagesStore(s => s.pages)
   const setPages = usePagesStore(s => s.setPages)
@@ -61,14 +60,11 @@ export const AppShell = memo(() => {
       if (pages.length > 0) {
         await projectService.saveRecoverySnapshot(currentProject.id, pages.length, settings.maxRecoverySnapshots)
       }
-      await projectService.saveProject(currentProject, pages)
-      setCurrentProject({ ...currentProject, status: 'saved' })
-      markSaved()
-      toast.success('Project saved')
+      if (await saveWorkspace(currentProject, pages)) toast.success('Project saved')
     } catch {
       toast.error('Failed to save project')
     }
-  }, [currentProject, pages, setCurrentProject, markSaved, settings.maxRecoverySnapshots])
+  }, [currentProject, pages, settings.maxRecoverySnapshots])
 
   // Guards against a second handleNewProject call landing while the first
   // is still awaiting projectService.createProject() — e.g. a fast double
@@ -106,13 +102,11 @@ export const AppShell = memo(() => {
     if (!currentProject || pages.length === 0) return
     try {
       await projectService.saveRecoverySnapshot(currentProject.id, pages.length, settings.maxRecoverySnapshots)
-      await projectService.saveProject(currentProject, pages)
-      setCurrentProject({ ...currentProject, status: 'saved' })
-      markSaved()
+      await saveWorkspace(currentProject, pages)
     } catch (err) {
       console.warn('[AutoSave] failed:', err)
     }
-  }, [currentProject, pages, setCurrentProject, markSaved, settings.maxRecoverySnapshots])
+  }, [currentProject, pages, settings.maxRecoverySnapshots])
 
   useAutoSave(handleAutoSave)
 

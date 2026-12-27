@@ -41,6 +41,21 @@ export interface PdfSourceRecord {
     blob: Blob
 }
 
+// A project waiting to be deleted because it was exported. Kept apart from
+// the project row, so saving a project can't overwrite or revive a timer.
+export interface ScheduledDeletion {
+    projectId: string
+    exportedAt: number
+    deleteAt: number
+    // Describes the exported content; a different value means it was edited
+    fingerprint: string
+}
+
+// Ids of deleted projects, so a tab still showing one cannot write it back
+export interface DeletedProject {
+    projectId: string
+}
+
 // ─── Database class ───────────────────────────────────────────────────────────
 
 export class BinderyDatabase extends Dexie {
@@ -54,6 +69,8 @@ export class BinderyDatabase extends Dexie {
     recovery!: Table<RecoverySnapshot>
     exports!: Table<ExportRecord>
     pdfSources!: Table<PdfSourceRecord>
+    scheduledDeletions!: Table<ScheduledDeletion>
+    deletedProjects!: Table<DeletedProject>
 
     constructor() {
         super(DB_NAME)
@@ -72,8 +89,16 @@ export class BinderyDatabase extends Dexie {
 
         // Only the new table is listed: Dexie carries the others over, and
         // existing projects are left as they are.
-        this.version(DB_VERSION).stores({
+        this.version(2).stores({
             pdfSources: 'id, projectId',
+        })
+
+        this.version(3).stores({
+            scheduledDeletions: 'projectId, deleteAt',
+        })
+
+        this.version(DB_VERSION).stores({
+            deletedProjects: 'projectId',
         })
     }
 }
@@ -98,8 +123,14 @@ export async function clearDatabase(): Promise<void> {
             db.recovery,
             db.exports,
             db.pdfSources,
+            db.scheduledDeletions,
+            db.deletedProjects,
         ],
         async () => {
+            // Recorded, so other open tabs cannot write these projects back
+            const ids = await db.projects.toCollection().primaryKeys()
+            await db.deletedProjects.bulkPut(ids.map(id => ({ projectId: String(id) })))
+
             await Promise.all([
                 db.projects.clear(),
                 db.pages.clear(),
@@ -109,6 +140,7 @@ export async function clearDatabase(): Promise<void> {
                 db.recovery.clear(),
                 db.exports.clear(),
                 db.pdfSources.clear(),
+                db.scheduledDeletions.clear(),
             ])
         }
     )

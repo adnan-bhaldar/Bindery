@@ -1,17 +1,20 @@
-import { useShallow } from 'zustand/react/shallow'
 import { memo, useEffect, useCallback, useState } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
 import {
     Plus, Clock, Trash2,
-    FileText, Save,
+    Save,
 } from 'lucide-react'
 import { suppressNextDirtyFlag } from '@/stores/storeLinks'
 import { useProjectStore } from '@/stores/projectStore'
 import { usePagesStore } from '@/stores/pagesStore'
 import { projectService, formatProjectDate } from '@/services/projectService'
+import { openProject, saveWorkspace, deleteUnlessOpenElsewhere } from '@/services/projectSession'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { useConfirm } from '@/hooks/useConfirm'
 import { toast } from 'sonner'
+import { useScheduledDeletions } from '@/hooks/useScheduledDeletions'
+import { DeletionNotice } from './DeletionNotice'
+import { ProjectPreview } from './ProjectPreview'
 import type { Project } from '@/types'
 
 // ─── Recent project card ──────────────────────────────────────────────────────
@@ -20,7 +23,12 @@ const RecentCard = memo(({
     project,
     onOpen,
     onDelete,
+    msLeft,
+    pageCount,
 }: {
+    pageCount: number
+    // Time until auto-deletion, when one is pending
+    msLeft?: number
     project: Project
     onOpen: (p: Project) => void
     onDelete: (id: string) => void
@@ -44,15 +52,7 @@ const RecentCard = memo(({
             }}
             onClick={() => onOpen(project)}
         >
-            {/* Icon */}
-            <div style={{
-                width: 32, height: 32, borderRadius: 9,
-                background: 'var(--s4)', border: '1px solid var(--border)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                flexShrink: 0,
-            }}>
-                <FileText size={14} color="var(--tx-3)" strokeWidth={1.5} />
-            </div>
+            <ProjectPreview projectId={project.id} size={32} />
 
             {/* Info */}
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -63,8 +63,9 @@ const RecentCard = memo(({
                     {project.name}
                 </p>
                 <p style={{ fontSize: 10.5, color: 'var(--tx-3)', marginTop: 1 }}>
-                    {project.pageCount} page{project.pageCount !== 1 ? 's' : ''} · {formatProjectDate(project)}
+                    {pageCount} page{pageCount !== 1 ? 's' : ''} · {formatProjectDate(project)}
                 </p>
+                {msLeft !== undefined && <DeletionNotice projectId={project.id} msLeft={msLeft} />}
             </div>
 
             {/* Delete */}
@@ -97,11 +98,11 @@ RecentCard.displayName = 'RecentCard'
 export const ProjectPanel = memo(() => {
     const { currentProject, setCurrentProject, recentProjects, setRecentProjects, removeRecentProject } = useProjectStore()
     const pageCount = usePagesStore(s => s.pages.length)
-    const { setPages, clearPages } = usePagesStore(
-        useShallow(s => ({ setPages: s.setPages, clearPages: s.clearPages }))
-    )
+    const clearPages = usePagesStore(s => s.clearPages)
     const [saving, setSaving] = useState(false)
     const confirm = useConfirm()
+    const { timers, now } = useScheduledDeletions()
+    const currentDeleteAt = currentProject ? timers.get(currentProject.id) : undefined
 
     // Load recent projects on mount
     useEffect(() => {
@@ -123,27 +124,25 @@ export const ProjectPanel = memo(() => {
         }
         setSaving(true)
         try {
-            await projectService.saveProject(useProjectStore.getState().currentProject!, usePagesStore.getState().pages)
-            setCurrentProject({ ...currentProject, status: 'saved' })
-            toast.success('Project saved')
+            const project = useProjectStore.getState().currentProject!
+            const pages = usePagesStore.getState().pages
+            if (await saveWorkspace(project, pages)) toast.success('Project saved')
         } catch {
             toast.error('Failed to save project')
         } finally {
             setSaving(false)
         }
-    }, [currentProject, setCurrentProject])
+    }, [currentProject])
 
     const handleOpen = useCallback(async (project: Project) => {
         try {
-            const result = await projectService.loadProject(project.id)
+            const result = await openProject(project.id)
             if (!result) { toast.error('Project not found'); return }
-            setCurrentProject(result.project)
-            suppressNextDirtyFlag(); setPages(result.pages)
             toast.success(`Opened "${result.project.name}"`)
         } catch {
             toast.error('Failed to open project')
         }
-    }, [setCurrentProject, setPages])
+    }, [])
 
     const handleDelete = useCallback(async (id: string) => {
         const project = recentProjects.find(p => p.id === id)
@@ -156,7 +155,10 @@ export const ProjectPanel = memo(() => {
         })
         if (!ok) return
         try {
-            await projectService.deleteProject(id)
+            if (await deleteUnlessOpenElsewhere(id) === 'open-elsewhere') {
+                toast.error('This project is open in another tab. Close that tab first.')
+                return
+            }
             removeRecentProject(id)
             toast.success('Project deleted')
         } catch {
@@ -176,14 +178,7 @@ export const ProjectPanel = memo(() => {
                         display: 'flex', flexDirection: 'column', gap: 8,
                     }}>
                         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                            <div style={{
-                                width: 36, height: 36, borderRadius: 10,
-                                background: 'var(--accent-dim)', border: '1px solid var(--accent-border)',
-                                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                flexShrink: 0,
-                            }}>
-                                <FileText size={16} color="var(--accent)" strokeWidth={1.5} />
-                            </div>
+                            <ProjectPreview projectId={currentProject.id} size={36} accent />
                             <div style={{ flex: 1, minWidth: 0 }}>
                                 <p style={{
                                     fontSize: 12.5, fontWeight: 600, color: 'var(--tx-1)',
@@ -200,6 +195,10 @@ export const ProjectPanel = memo(() => {
                                 </p>
                             </div>
                         </div>
+
+                        {currentDeleteAt !== undefined && (
+                            <DeletionNotice projectId={currentProject.id} msLeft={currentDeleteAt - now} />
+                        )}
 
                         {/* Actions */}
                         <div style={{ display: 'flex', gap: 5 }}>
@@ -259,6 +258,9 @@ export const ProjectPanel = memo(() => {
                                 <RecentCard
                                     key={p.id}
                                     project={p}
+                                    // The saved count lags behind for the open project
+                                    pageCount={p.id === currentProject?.id ? pageCount : p.pageCount}
+                                    msLeft={timers.has(p.id) ? timers.get(p.id)! - now : undefined}
                                     onOpen={handleOpen}
                                     onDelete={handleDelete}
                                 />

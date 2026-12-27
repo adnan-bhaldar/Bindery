@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'motion/react'
 import { Check, FolderOpen, Plus, Clock, Trash2, FileText } from 'lucide-react'
 import { useProjectStore } from '@/stores/projectStore'
 import { projectService, formatProjectDate } from '@/services/projectService'
+import { openProject, deleteUnlessOpenElsewhere } from '@/services/projectSession'
 import { importService } from '@/services/importService'
 import { usePagesStore, selectPageCount } from '@/stores/pagesStore'
 import { useSettingsStore } from '@/stores/settingsStore'
@@ -53,8 +54,11 @@ export const ProjectDropdown = memo(({ anchor, onClose }: Props) => {
       const updated = { ...currentProject, name: trimmed, updatedAt: Date.now() }
       setCurrentProject(updated)
       try {
-        await projectService.saveProject(updated, usePagesStore.getState().pages)
-        toast.success(`Renamed to "${trimmed}"`)
+        if (await projectService.saveProject(updated, usePagesStore.getState().pages)) {
+          toast.success(`Renamed to "${trimmed}"`)
+        } else {
+          toast.error('This project was deleted, so it cannot be renamed')
+        }
       } catch (err) {
         toast.error('Failed to rename project', {
           description: err instanceof Error ? err.message : undefined,
@@ -115,20 +119,25 @@ export const ProjectDropdown = memo(({ anchor, onClose }: Props) => {
 
   const handleOpen = useCallback(async (project: Project) => {
     try {
-      const result = await projectService.loadProject(project.id)
+      const result = await openProject(project.id)
       if (!result) { toast.error('Project not found'); return }
-      setCurrentProject(result.project)
-      suppressNextDirtyFlag(); setPages(result.pages)
       toast.success(`Opened "${result.project.name}"`)
     } catch { toast.error('Failed to open project') }
     onClose()
-  }, [setCurrentProject, setPages, onClose])
+  }, [onClose])
 
   const handleDelete = useCallback(async (id: string, e: React.MouseEvent) => {
     e.stopPropagation()
-    await projectService.deleteProject(id)
-    setRecents(r => r.filter(p => p.id !== id))
-    toast.success('Removed from recents')
+    try {
+      if (await deleteUnlessOpenElsewhere(id) === 'open-elsewhere') {
+        toast.error('This project is open in another tab. Close that tab first.')
+        return
+      }
+      setRecents(r => r.filter(p => p.id !== id))
+      toast.success('Removed from recents')
+    } catch {
+      toast.error('Failed to delete project')
+    }
   }, [])
 
   return createPortal(

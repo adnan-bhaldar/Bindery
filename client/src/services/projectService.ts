@@ -2,10 +2,15 @@ import { db } from '@/db/schema'
 import { generateId, formatRelativeTime } from '@/lib/utils'
 import type { Project, Page } from '@/types'
 import { STORAGE_KEYS } from '@/constants'
+import { cancelIfChanged, fingerprint } from '@/services/deletionRules'
 
 // ─── Project service ──────────────────────────────────────────────────────────
 
 class ProjectService {
+    // The updatedAt this tab last read or wrote, per project. Only a save
+    // changes it, so a different stored value means another tab has saved.
+    private lastSeen = new Map<string, number>()
+
     // ── Create ──────────────────────────────────────────────────────────────────
 
     async createProject(name = 'Untitled Project'): Promise<Project> {
@@ -29,6 +34,7 @@ class ProjectService {
         }
 
         await db.projects.add(project)
+        this.lastSeen.set(project.id, project.updatedAt)
         localStorage.setItem(STORAGE_KEYS.LAST_PROJECT_ID, project.id)
         return project
     }
@@ -40,17 +46,34 @@ class ProjectService {
     // tracked as the active project until the first autosave tick — so a
     // refresh shortly after import would find nothing to recover.
     async persistProject(project: Project): Promise<void> {
-        await db.projects.put(project)
+        const saved = await db.transaction('rw', [db.projects, db.deletedProjects], async () => {
+            if (await db.deletedProjects.get(project.id)) return false
+            await db.projects.put(project)
+            return true
+        })
+        if (!saved) return
+        this.lastSeen.set(project.id, project.updatedAt)
         localStorage.setItem(STORAGE_KEYS.LAST_PROJECT_ID, project.id)
     }
 
     // ── Save ────────────────────────────────────────────────────────────────────
 
-    async saveProject(project: Project, pages: Page[]): Promise<void> {
+    // Returns false if nothing was saved: the project has been deleted, or
+    // keepNewer is set and another tab has saved changes this tab has not seen
+    async saveProject(project: Project, pages: Page[], { keepNewer = false } = {}): Promise<boolean> {
         const now = Date.now()
         const updated: Project = { ...project, pageCount: pages.length, updatedAt: now, status: 'saved' }
 
-        await db.transaction('rw', [db.projects, db.pages, db.thumbnails], async () => {
+        const saved = await db.transaction('rw', [db.projects, db.pages, db.thumbnails, db.deletedProjects], async () => {
+            // Inside the transaction, so no delete can slip in between
+            if (await db.deletedProjects.get(project.id)) return false
+            if (keepNewer && await this.changedElsewhere(project, pages)) return false
+
+            // Always later than the stored value, so that two saves can never
+            // share a time, even within the same millisecond
+            const stored = await db.projects.get(project.id)
+            updated.updatedAt = Math.max(now, (stored?.updatedAt ?? 0) + 1)
+
             // Upsert project
             await db.projects.put(updated)
 
@@ -70,9 +93,26 @@ class ProjectService {
             if (thumbEntries.length > 0) {
                 await db.thumbnails.bulkPut(thumbEntries)
             }
+            return true
         })
+        if (!saved) return false
 
+        this.lastSeen.set(project.id, updated.updatedAt)
         localStorage.setItem(STORAGE_KEYS.LAST_PROJECT_ID, project.id)
+
+        // An edit cancels a pending deletion until the next export
+        await cancelIfChanged(updated, pages)
+
+        return true
+    }
+
+    // Call inside a transaction that covers projects and pages
+    private async changedElsewhere(project: Project, pages: Page[]): Promise<boolean> {
+        const stored = await db.projects.get(project.id)
+        if (!stored || stored.updatedAt === this.lastSeen.get(project.id)) return false
+        // Saved elsewhere, but that only matters if the content differs
+        const storedPages = await db.pages.where('projectId').equals(project.id).toArray()
+        return fingerprint(stored, storedPages) !== fingerprint(project, pages)
     }
 
     // ── Load ────────────────────────────────────────────────────────────────────
@@ -104,16 +144,22 @@ class ProjectService {
         await db.projects.update(projectId, { lastOpenedAt: Date.now() })
         localStorage.setItem(STORAGE_KEYS.LAST_PROJECT_ID, projectId)
 
+        this.lastSeen.set(projectId, project.updatedAt)
+
         return { project: { ...project, lastOpenedAt: Date.now() }, pages: hydratedPages }
     }
 
     // ── Delete ──────────────────────────────────────────────────────────────────
 
-    async deleteProject(projectId: string): Promise<void> {
-        await db.transaction(
+    // The guard runs inside the transaction: if it returns false, nothing is
+    // deleted and the method returns false
+    async deleteProject(projectId: string, guard?: () => Promise<boolean>): Promise<boolean> {
+        const deleted = await db.transaction(
             'rw',
-            [db.projects, db.pages, db.thumbnails, db.recovery, db.exports, db.pdfSources],
+            [db.projects, db.pages, db.thumbnails, db.recovery, db.exports, db.pdfSources, db.scheduledDeletions, db.deletedProjects],
             async () => {
+                if (guard && !(await guard())) return false
+
                 // Read pageIds INSIDE the transaction, not before it. If a
                 // saveProject() commit landed between an outside read and
                 // this transaction starting, an outside-read list would be
@@ -135,29 +181,18 @@ class ProjectService {
                 await db.recovery.where('projectId').equals(projectId).delete()
                 await db.exports.where('projectId').equals(projectId).delete()
                 await db.pdfSources.where('projectId').equals(projectId).delete()
+                await db.scheduledDeletions.delete(projectId)
+                await db.deletedProjects.put({ projectId })
+                return true
             }
         )
+        if (!deleted) return false
 
         const lastId = localStorage.getItem(STORAGE_KEYS.LAST_PROJECT_ID)
         if (lastId === projectId) {
             localStorage.removeItem(STORAGE_KEYS.LAST_PROJECT_ID)
         }
-    }
-
-    // ── Bulk delete (keep one) ──────────────────────────────────────────────────
-
-    // Used by the storage-full warning: wipes every project's data except
-    // the one currently open, so freeing up space doesn't cost the user
-    // their in-progress work. Reuses deleteProject per-project so each one
-    // gets the exact same cleanup (pages, thumbnails, recovery snapshots,
-    // export records) — nothing here duplicates that logic.
-    async deleteAllProjectsExcept(keepProjectId: string): Promise<number> {
-        const all = await db.projects.toArray()
-        const toDelete = all.filter(p => p.id !== keepProjectId)
-        for (const project of toDelete) {
-            await this.deleteProject(project.id)
-        }
-        return toDelete.length
+        return true
     }
 
     // ── Recent projects ─────────────────────────────────────────────────────────
@@ -207,25 +242,29 @@ class ProjectService {
         pageCount: number,
         maxSnapshots = 10
     ): Promise<void> {
-        const snapshot = {
-            id: generateId(),
-            projectId,
-            timestamp: Date.now(),
-            pageCount,
-            description: `Auto-saved at ${new Date().toLocaleTimeString()}`,
-        }
+        await db.transaction('rw', [db.recovery, db.deletedProjects], async () => {
+            if (await db.deletedProjects.get(projectId)) return
 
-        await db.recovery.add(snapshot)
+            const snapshot = {
+                id: generateId(),
+                projectId,
+                timestamp: Date.now(),
+                pageCount,
+                description: `Auto-saved at ${new Date().toLocaleTimeString()}`,
+            }
 
-        // Prune old snapshots
-        const all = await db.recovery
-            .where('projectId').equals(projectId)
-            .sortBy('timestamp')
+            await db.recovery.add(snapshot)
 
-        if (all.length > maxSnapshots) {
-            const toDelete = all.slice(0, all.length - maxSnapshots)
-            await db.recovery.bulkDelete(toDelete.map(s => s.id))
-        }
+            // Prune old snapshots
+            const all = await db.recovery
+                .where('projectId').equals(projectId)
+                .sortBy('timestamp')
+
+            if (all.length > maxSnapshots) {
+                const toDelete = all.slice(0, all.length - maxSnapshots)
+                await db.recovery.bulkDelete(toDelete.map(s => s.id))
+            }
+        })
     }
 
     async getRecoverySnapshots(projectId: string) {
