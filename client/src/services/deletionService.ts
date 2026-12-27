@@ -10,8 +10,9 @@ import { DELETE_AFTER_EXPORT_MS } from '@/constants'
 import type { Page, Project } from '@/types'
 
 // 'changed': the project was edited during the export
+// 'conflict': another tab has saved a different version
 // 'unsupported': this browser cannot tell which projects are open
-export type ExportOutcome = ScheduledDeletion | 'changed' | 'unsupported' | null
+export type ExportOutcome = ScheduledDeletion | 'changed' | 'conflict' | 'unsupported' | null
 
 // Reads the stored value first: another tab may have just changed it
 const isEnabled = () => {
@@ -43,10 +44,12 @@ class DeletionService {
             return now.project?.id === project.id && fingerprint(now.project, now.pages) === exported
         }
 
-        // Never save the exported copy over newer edits
+        // Never save the exported copy over newer edits, from this tab or another
         const now = workspace()
         if (!now.project || !stillAsExported()) return 'changed'
-        if (!(await projectService.saveProject(now.project, now.pages))) return 'changed'
+        if (!(await projectService.saveProject(now.project, now.pages, { keepNewer: true }))) {
+            return 'conflict'
+        }
         markProjectSaved(now.project, now.pages)
 
         const exportedAt = Date.now()
@@ -103,7 +106,16 @@ class DeletionService {
     }
 
     deleteNow(scheduled: ScheduledDeletion): Promise<DeleteResult> {
-        return deleteUnlessOpenElsewhere(scheduled.projectId, () => this.stillDeletable(scheduled))
+        const id = scheduled.projectId
+        return deleteUnlessOpenElsewhere(id, {
+            guard: () => this.stillDeletable(scheduled),
+            // The workspace may hold an edit that is not in the database yet
+            unchanged: () => {
+                const project = useProjectStore.getState().currentProject
+                return project?.id !== id
+                    || fingerprint(project, usePagesStore.getState().pages) === scheduled.fingerprint
+            },
+        })
     }
 
     // Returns how many projects were deleted

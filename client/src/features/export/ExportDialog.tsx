@@ -460,6 +460,8 @@ export const ExportDialog = memo(() => {
                     const outcome = await deletionService.afterExport(currentProject, pagesForExport, skippedPages)
                     if (outcome === 'changed') {
                         toast.info('The project changed during the export, so no deletion was scheduled. Export again to schedule it.')
+                    } else if (outcome === 'conflict') {
+                        toast.info('This project was changed in another tab, so no deletion was scheduled. Reopen it, then export again.')
                     } else if (outcome === 'unsupported') {
                         toast.info('Automatic deletion needs a secure (https) address, so nothing was scheduled')
                     } else if (outcome) {

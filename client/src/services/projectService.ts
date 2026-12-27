@@ -2,11 +2,15 @@ import { db } from '@/db/schema'
 import { generateId, formatRelativeTime } from '@/lib/utils'
 import type { Project, Page } from '@/types'
 import { STORAGE_KEYS } from '@/constants'
-import { cancelIfChanged } from '@/services/deletionRules'
+import { cancelIfChanged, fingerprint } from '@/services/deletionRules'
 
 // ─── Project service ──────────────────────────────────────────────────────────
 
 class ProjectService {
+    // The updatedAt this tab last read or wrote, per project. Only a save
+    // changes it, so a different stored value means another tab has saved.
+    private lastSeen = new Map<string, number>()
+
     // ── Create ──────────────────────────────────────────────────────────────────
 
     async createProject(name = 'Untitled Project'): Promise<Project> {
@@ -30,6 +34,7 @@ class ProjectService {
         }
 
         await db.projects.add(project)
+        this.lastSeen.set(project.id, project.updatedAt)
         localStorage.setItem(STORAGE_KEYS.LAST_PROJECT_ID, project.id)
         return project
     }
@@ -47,19 +52,22 @@ class ProjectService {
             return true
         })
         if (!saved) return
+        this.lastSeen.set(project.id, project.updatedAt)
         localStorage.setItem(STORAGE_KEYS.LAST_PROJECT_ID, project.id)
     }
 
     // ── Save ────────────────────────────────────────────────────────────────────
 
-    // Returns false if the project has been deleted, so nothing was saved
-    async saveProject(project: Project, pages: Page[]): Promise<boolean> {
+    // Returns false if nothing was saved: the project has been deleted, or
+    // keepNewer is set and another tab has saved changes this tab has not seen
+    async saveProject(project: Project, pages: Page[], { keepNewer = false } = {}): Promise<boolean> {
         const now = Date.now()
         const updated: Project = { ...project, pageCount: pages.length, updatedAt: now, status: 'saved' }
 
         const saved = await db.transaction('rw', [db.projects, db.pages, db.thumbnails, db.deletedProjects], async () => {
             // Inside the transaction, so no delete can slip in between
             if (await db.deletedProjects.get(project.id)) return false
+            if (keepNewer && await this.changedElsewhere(project, pages)) return false
 
             // Upsert project
             await db.projects.put(updated)
@@ -84,12 +92,22 @@ class ProjectService {
         })
         if (!saved) return false
 
+        this.lastSeen.set(project.id, now)
         localStorage.setItem(STORAGE_KEYS.LAST_PROJECT_ID, project.id)
 
         // An edit cancels a pending deletion until the next export
         await cancelIfChanged(updated, pages)
 
         return true
+    }
+
+    // Call inside a transaction that covers projects and pages
+    private async changedElsewhere(project: Project, pages: Page[]): Promise<boolean> {
+        const stored = await db.projects.get(project.id)
+        if (!stored || stored.updatedAt === this.lastSeen.get(project.id)) return false
+        // Saved elsewhere, but that only matters if the content differs
+        const storedPages = await db.pages.where('projectId').equals(project.id).toArray()
+        return fingerprint(stored, storedPages) !== fingerprint(project, pages)
     }
 
     // ── Load ────────────────────────────────────────────────────────────────────
@@ -120,6 +138,8 @@ class ProjectService {
         // Update lastOpenedAt
         await db.projects.update(projectId, { lastOpenedAt: Date.now() })
         localStorage.setItem(STORAGE_KEYS.LAST_PROJECT_ID, projectId)
+
+        this.lastSeen.set(projectId, project.updatedAt)
 
         return { project: { ...project, lastOpenedAt: Date.now() }, pages: hydratedPages }
     }

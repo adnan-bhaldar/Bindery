@@ -84,21 +84,49 @@ function closeWorkspace(projectId: string): void {
     useSelectionStore.getState().deselectAll()
 }
 
-// Deletes a project unless another tab has it open. The guard can still
-// refuse: the result is then 'kept'.
+// Deletes a project unless another tab has it open. 'kept' means a check
+// refused. guard reads the database; unchanged looks at the workspace, and
+// when given, the workspace is emptied before the delete starts, so that no
+// edit can arrive halfway through and be lost with it.
 export async function deleteUnlessOpenElsewhere(
     projectId: string,
-    guard?: () => Promise<boolean>,
+    { guard, unchanged }: { guard?: () => Promise<boolean>; unchanged?: () => boolean } = {},
 ): Promise<DeleteResult> {
     // (the cast stops TypeScript assuming it can never change below)
     let result = 'open-elsewhere' as DeleteResult
+    let closedEarly = false
+
     const remove = async () => {
+        if (unchanged) {
+            if (!unchanged()) {
+                result = 'kept'
+                return
+            }
+            // No await between the check and this, so nothing can run between
+            closedEarly = isCurrent(projectId)
+            closeWorkspace(projectId)
+        }
         result = (await projectService.deleteProject(projectId, guard)) ? 'deleted' : 'kept'
+    }
+
+    // Undoes the early steps if nothing was deleted
+    const restore = async () => {
+        if (result === 'deleted') return
+        if (closedEarly) {
+            // Unless another project was opened in the meantime
+            if (!useProjectStore.getState().currentProject) await openProject(projectId)
+        } else if (isCurrent(projectId)) {
+            await holdProject(projectId)
+        }
     }
 
     if (!locksSupported()) {
         // Other tabs cannot be detected, and the user asked for this delete
-        await remove()
+        try {
+            await remove()
+        } finally {
+            await restore()
+        }
     } else {
         // Give up this tab's own lock, then ask for the project exclusively.
         // That only succeeds if no other tab has it open.
@@ -106,7 +134,7 @@ export async function deleteUnlessOpenElsewhere(
         try {
             await ifNotOpen(projectId, remove)
         } finally {
-            if (result !== 'deleted' && isCurrent(projectId)) await holdProject(projectId)
+            await restore()
         }
     }
 
