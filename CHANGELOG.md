@@ -15,6 +15,7 @@ baseline.
 ### Fixed
 
 - Going offline after a single visit no longer leaves a blank page
+- Settings → App reports offline support as ready only once the files have finished downloading
 - Resetting your password with a backup code now lifts a login lock, so you can sign in straight away
 
 ## [2.10.0]

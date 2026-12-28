@@ -176,4 +176,25 @@ describe("POST /api/auth/reset-password", () => {
         const loginRes = await request(app).post("/api/auth/login").send({ email, password: newPassword });
         expect(loginRes.status).toBe(200);
     });
+
+    // A login that read the account before the reset, and records its failure after
+    it("ignores a late failure checked against the old password", async () => {
+        const { default: User } = await import("../models/User.js");
+        const signupRes = await request(app).post("/api/auth/signup").send({ email, password });
+        const codesRes = await request(app)
+            .post("/api/auth/backup-codes")
+            .set("Cookie", signupRes.headers["set-cookie"])
+            .send({ password });
+
+        await User.updateOne({ email }, { failedLoginAttempts: 4 });
+        const stale = await User.findOne({ email }).select("+password +failedLoginAttempts +lockUntil");
+
+        await request(app)
+            .post("/api/auth/reset-password")
+            .send({ email, backupCode: codesRes.body.backupCodes[0], newPassword });
+        await stale.registerFailedLogin();
+
+        const loginRes = await request(app).post("/api/auth/login").send({ email, password: newPassword });
+        expect(loginRes.status).toBe(200);
+    });
 });

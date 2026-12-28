@@ -7,8 +7,15 @@ import { Card, CardRow } from '../primitives'
 
 // ─── App section — real install prompt via usePWA, not decorative ────────────
 
+const OFFLINE_DESCRIPTIONS = {
+    unavailable: 'Not active yet',
+    downloading: 'Downloading files for offline use…',
+    ready: 'Ready — Bindery works without a connection',
+    failed: 'Could not save files for offline use. Reload while online to try again',
+}
+
 const AppSection = memo(() => {
-    const { canInstall, isInstalled, swRegistered, install } = usePWA()
+    const { canInstall, isInstalled, offlineStatus, install } = usePWA()
     const [installing, setInstalling] = useState(false)
 
     const handleInstall = useCallback(async () => {
@@ -56,11 +63,13 @@ const AppSection = memo(() => {
                 <CardRow
                     id="setting-offline-support"
                     label="Offline support"
-                    desc={swRegistered ? 'Service worker active — Bindery works without a connection' : 'Not active yet'}
+                    desc={OFFLINE_DESCRIPTIONS[offlineStatus]}
                     last
                 >
-                    {swRegistered ? (
+                    {offlineStatus === 'ready' ? (
                         <CheckCircle2 size={16} color="#34d399" />
+                    ) : offlineStatus === 'downloading' ? (
+                        <Spinner size={16} />
                     ) : (
                         <WifiOff size={16} color="var(--tx-4)" />
                     )}
