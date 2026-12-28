@@ -18,6 +18,14 @@ import { PreviewToolbar } from './PreviewToolbar'
 import { PageFramePreview } from './PageFramePreview'
 import type { Page } from '@/types'
 
+// Longest edge, in device pixels, of the images shown in Grid. Continuous
+// shows the originals: its pages are large enough that a copy looks soft.
+const DPR = Math.min(window.devicePixelRatio || 1, 2)
+const GRID_EDGE = Math.round(800 * DPR)
+
+// Pages after the first few appear together, so page 100 doesn't wait seconds
+const enterDelay = (index: number, step: number) => Math.min(index, 8) * step
+
 // ─── Grid view ────────────────────────────────────────────────────────────────
 // Each cell's own aspect ratio is now computed from the SAME page-size/
 // orientation/rotation logic PreviewCanvas uses (resolvePageAspect), instead
@@ -84,7 +92,7 @@ const SortableGridCard = memo(({ page, index, isActive, aspect, onSelect, onCont
             <motion.div
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.02, duration: 0.2 }}
+                transition={{ delay: enterDelay(index, 0.02), duration: 0.2 }}
                 style={{
                     aspectRatio: `${aspect.w} / ${aspect.h}`,
                     borderRadius: 8,
@@ -106,7 +114,7 @@ const SortableGridCard = memo(({ page, index, isActive, aspect, onSelect, onCont
                         background: 'var(--accent-dim)',
                     }} />
                 ) : (
-                    <PageFramePreview page={page} loading="lazy" />
+                    <PageFramePreview page={page} loading="lazy" maxEdge={GRID_EDGE} />
                 )}
             </motion.div>
             <p style={{
@@ -251,7 +259,7 @@ const GridView = memo(({ pages, currentIndex, onSelect }: {
                             background: 'var(--canvas-bg)',
                             position: 'relative',
                         }}>
-                            <PageFramePreview page={activePage} loading="lazy" />
+                            <PageFramePreview page={activePage} loading="lazy" maxEdge={GRID_EDGE} />
                         </div>
                         <p style={{
                             fontSize: 10.5, textAlign: 'center',
@@ -299,7 +307,7 @@ const ContinuousView = memo(({ pages, zoom }: {
                         key={page.id}
                         initial={{ opacity: 0, y: 12 }}
                         animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: i * 0.03, duration: 0.25 }}
+                        transition={{ delay: enterDelay(i, 0.03), duration: 0.25 }}
                         onContextMenu={(e) => {
                             // Always suppress the browser's native image menu —
                             // the page is a blob: URL the app owns, not real

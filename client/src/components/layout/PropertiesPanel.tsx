@@ -1,5 +1,6 @@
 import { memo, useCallback } from 'react'
 import { SlidersHorizontal, Download, FileText, Copy } from 'lucide-react'
+import { SidePanelSlot } from './SidePanelSlot'
 import { useUIStore } from '@/stores/uiStore'
 import { useSelectedIdsArray } from '@/stores/selectionStore'
 import { useShallow } from 'zustand/react/shallow'
@@ -336,30 +337,31 @@ MetaTab.displayName = 'MetaTab'
 /* ── PropertiesPanel ────────────────────────────────────────────────── */
 export const PropertiesPanel = memo(() => {
   const { isPropertiesPanelOpen, propertiesPanelTab, setPropertiesPanelTab } = useUIStore()
-  if (!isPropertiesPanelOpen) return null
 
   return (
-    <aside className="panel">
-      <div style={{ padding: '10px 10px 0', flexShrink: 0 }}>
-        <div className="seg-control">
-          {TABS.map(({ id, label, Icon }) => (
-            <button
-              key={id}
-              className={cn('seg-tab', propertiesPanelTab === id && 'active')}
-              onClick={() => setPropertiesPanelTab(id)}
-            >
-              <Icon size={12} strokeWidth={propertiesPanelTab === id ? 2.5 : 2} />
-              {label}
-            </button>
-          ))}
+    <SidePanelSlot open={isPropertiesPanelOpen} side="right">
+      <aside className="panel">
+        <div style={{ padding: '10px 10px 0', flexShrink: 0 }}>
+          <div className="seg-control">
+            {TABS.map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                className={cn('seg-tab', propertiesPanelTab === id && 'active')}
+                onClick={() => setPropertiesPanelTab(id)}
+              >
+                <Icon size={12} strokeWidth={propertiesPanelTab === id ? 2.5 : 2} />
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
-      <div style={{ flex: 1, overflowY: 'auto' }}>
-        {propertiesPanelTab === 'page' && <PageTab />}
-        {propertiesPanelTab === 'export' && <ExportTab />}
-        {propertiesPanelTab === 'metadata' && <MetaTab />}
-      </div>
-    </aside>
+        <div style={{ flex: 1, overflowY: 'auto' }}>
+          {propertiesPanelTab === 'page' && <PageTab />}
+          {propertiesPanelTab === 'export' && <ExportTab />}
+          {propertiesPanelTab === 'metadata' && <MetaTab />}
+        </div>
+      </aside>
+    </SidePanelSlot>
   )
 })
 PropertiesPanel.displayName = 'PropertiesPanel'
