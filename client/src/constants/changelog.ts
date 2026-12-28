@@ -10,13 +10,10 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
-        version: '2.10.0',
+        version: '2.11.0',
         highlights: [
-            'New, off by default: delete a project 3 days after you export it (Settings → Export)',
-            'Exporting with it on shows the deletion date, with Keep project and Delete now',
-            'The project panel shows the time remaining. Editing a project cancels its timer until you export again',
-            'You are now told when a page has to be left out of an exported PDF',
-            'The project panel previews each first page, and page counts update at once',
+            'Bindery now opens offline after a single visit',
+            'Resetting your password with a backup code now unlocks sign-in straight away',
         ],
     },
 ]

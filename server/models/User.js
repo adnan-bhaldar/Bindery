@@ -106,13 +106,17 @@ userSchema.methods.isLocked = function () {
 // it crosses the threshold, sets lockUntil and resets the counter so a
 // fresh window starts after the lock expires rather than compounding.
 userSchema.methods.registerFailedLogin = async function () {
-  if (this.failedLoginAttempts + 1 >= MAX_LOGIN_ATTEMPTS) {
-    this.failedLoginAttempts = 0;
-    this.lockUntil = new Date(Date.now() + LOCK_DURATION_MS);
-  } else {
-    this.failedLoginAttempts += 1;
-  }
-  await this.save();
+  const update =
+    this.failedLoginAttempts + 1 >= MAX_LOGIN_ATTEMPTS
+      ? { failedLoginAttempts: 0, lockUntil: new Date(Date.now() + LOCK_DURATION_MS) }
+      : { failedLoginAttempts: this.failedLoginAttempts + 1 };
+  // Matching on the hash that was checked means a failure that lands after a
+  // password reset or change is dropped, so it can't bring the lock back.
+  const { matchedCount } = await this.constructor.updateOne(
+    { _id: this._id, password: this.password },
+    { $set: update }
+  );
+  if (matchedCount) this.set(update);
 };
 
 // Called on every successful login — clears any accumulated failures so a

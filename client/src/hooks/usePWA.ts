@@ -24,7 +24,10 @@ const INSTALLED_STORAGE_KEY = 'bindery-pwa-installed'
 
 let capturedPrompt: BeforeInstallPromptEvent | null = null
 let cachedIsInstalled = false
-let swRegistered = false
+// Registration resolving doesn't mean anything is cached yet, so this follows
+// the worker itself until its install (the precache) has finished
+export type OfflineStatus = 'unavailable' | 'downloading' | 'ready' | 'failed'
+let offlineStatus: OfflineStatus = 'unavailable'
 // Bumped by appinstalled and the optimistic install() success path, and
 // captured by each refreshInstallState() call at its start. A pending async
 // check (getInstalledRelatedApps can take a moment) that resolves AFTER one
@@ -87,6 +90,22 @@ function handleWaitingWorker(worker: ServiceWorker) {
     waitingWorker = worker
     updateAvailable = true
     notifyAll()
+}
+
+function offlineStatusOf(reg: ServiceWorkerRegistration): OfflineStatus {
+    if (reg.installing || reg.waiting || reg.active?.state === 'activating') return 'downloading'
+    return reg.active ? 'ready' : 'failed'
+}
+
+function trackOfflineStatus(reg: ServiceWorkerRegistration, worker: ServiceWorker) {
+    let installed = worker.state !== 'installing'
+    worker.addEventListener('statechange', () => {
+        if (worker.state === 'installed') installed = true
+        // Redundant before ever installing means the download failed, even
+        // if an older worker is still active
+        offlineStatus = worker.state === 'redundant' && !installed ? 'failed' : offlineStatusOf(reg)
+        notifyAll()
+    })
 }
 
 let globalListenersAttached = false
@@ -183,7 +202,10 @@ function ensureGlobalListeners() {
         navigator.serviceWorker
             .register('/sw.js', { scope: '/' })
             .then((reg) => {
-                swRegistered = true
+                for (const worker of [reg.installing, reg.waiting, reg.active]) {
+                    if (worker) trackOfflineStatus(reg, worker)
+                }
+                offlineStatus = offlineStatusOf(reg)
                 notifyAll()
                 console.log('[PWA] Service worker registered:', reg.scope)
 
@@ -203,6 +225,11 @@ function ensureGlobalListeners() {
 
                 reg.addEventListener('updatefound', () => {
                     const newWorker = reg.installing
+                    if (newWorker) {
+                        trackOfflineStatus(reg, newWorker)
+                        offlineStatus = 'downloading'
+                        notifyAll()
+                    }
                     newWorker?.addEventListener('statechange', () => {
                         if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
                             if (activeSessionCheckHappened) {
@@ -247,7 +274,7 @@ function ensureGlobalListeners() {
 export function usePWA() {
     // A tiny piece of local state purely to force a re-render whenever the
     // shared module-level state changes — the actual values read below
-    // (capturedPrompt, cachedIsInstalled, swRegistered) always come straight
+    // (capturedPrompt, cachedIsInstalled, offlineStatus) always come straight
     // from the shared singletons above, never from this.
     const [, setTick] = useState(0)
 
@@ -285,7 +312,7 @@ export function usePWA() {
     return {
         canInstall: !!capturedPrompt && !cachedIsInstalled,
         isInstalled: cachedIsInstalled,
-        swRegistered,
+        offlineStatus,
         updateAvailable,
         install,
         reloadForUpdate: () => {

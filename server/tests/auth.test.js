@@ -150,3 +150,51 @@ describe("GET /api/auth/me", () => {
         expect(res.status).toBe(401);
     });
 });
+
+describe("POST /api/auth/reset-password", () => {
+    const email = "resettest@example.com";
+    const password = "original-password";
+    const newPassword = "new-password-456";
+
+    it("lifts a login lock", async () => {
+        const signupRes = await request(app).post("/api/auth/signup").send({ email, password });
+        const codesRes = await request(app)
+            .post("/api/auth/backup-codes")
+            .set("Cookie", signupRes.headers["set-cookie"])
+            .send({ password });
+
+        for (let i = 0; i < 5; i++) {
+            await request(app).post("/api/auth/login").send({ email, password: "wrong-password" });
+        }
+        expect((await request(app).post("/api/auth/login").send({ email, password })).status).toBe(423);
+
+        const resetRes = await request(app)
+            .post("/api/auth/reset-password")
+            .send({ email, backupCode: codesRes.body.backupCodes[0], newPassword });
+        expect(resetRes.status).toBe(200);
+
+        const loginRes = await request(app).post("/api/auth/login").send({ email, password: newPassword });
+        expect(loginRes.status).toBe(200);
+    });
+
+    // A login that read the account before the reset, and records its failure after
+    it("ignores a late failure checked against the old password", async () => {
+        const { default: User } = await import("../models/User.js");
+        const signupRes = await request(app).post("/api/auth/signup").send({ email, password });
+        const codesRes = await request(app)
+            .post("/api/auth/backup-codes")
+            .set("Cookie", signupRes.headers["set-cookie"])
+            .send({ password });
+
+        await User.updateOne({ email }, { failedLoginAttempts: 4 });
+        const stale = await User.findOne({ email }).select("+password +failedLoginAttempts +lockUntil");
+
+        await request(app)
+            .post("/api/auth/reset-password")
+            .send({ email, backupCode: codesRes.body.backupCodes[0], newPassword });
+        await stale.registerFailedLogin();
+
+        const loginRes = await request(app).post("/api/auth/login").send({ email, password: newPassword });
+        expect(loginRes.status).toBe(200);
+    });
+});

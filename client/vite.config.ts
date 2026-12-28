@@ -22,8 +22,13 @@ function stampServiceWorker() {
         || process.env.GITHUB_SHA?.slice(0, 8)
         || process.env.COMMIT_REF?.slice(0, 8) // Netlify
         || Date.now().toString(36)
+      // Every built file, for the service worker to cache on install
+      const assets = fs.readdirSync(path.resolve(import.meta.dirname, 'dist/assets'))
+        .map(file => `'/assets/${file}'`)
+        .join(', ')
       const content = fs.readFileSync(swPath, 'utf-8')
         .replace(/__BUILD_ID__/g, buildId)
+        .replace('/* __BUILD_ASSETS__ */', assets)
       fs.writeFileSync(swPath, content)
     },
   }
