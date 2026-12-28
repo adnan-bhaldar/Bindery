@@ -2,13 +2,25 @@ import type { ThumbnailRequest, ThumbnailResponse } from '@/workers/thumbnail.wo
 
 // ─── Worker pool ──────────────────────────────────────────────────────────────
 
+interface QueueItem {
+    req: ThumbnailRequest
+    resolve: (r: ThumbnailResponse) => void
+    reject: (e: Error) => void
+}
+
+interface GenerateOptions {
+    /** Optional work: runs only when nothing else is waiting */
+    background?: boolean
+    /** Aborting drops a request that hasn't reached a worker yet */
+    signal?: AbortSignal
+}
+
 class ThumbnailService {
     private workers: Worker[] = []
-    private queue: Array<{
-        req: ThumbnailRequest
-        resolve: (r: ThumbnailResponse) => void
-        reject: (e: Error) => void
-    }> = []
+    private queue: QueueItem[] = []
+    private backgroundQueue: QueueItem[] = []
+    // Ids of background requests currently with a worker
+    private backgroundInFlight = new Set<string>()
     // Tracks requests currently dispatched to a worker, awaiting a response —
     // keyed by request id.
     //
@@ -51,6 +63,7 @@ class ThumbnailService {
                 console.error(`[ThumbnailWorker ${i}] error:`, e)
                 const reqId = this.workerAssignment.get(i)
                 if (reqId) {
+                    this.backgroundInFlight.delete(reqId)
                     const pending = this.inFlight.get(reqId)
                     if (pending) {
                         this.inFlight.delete(reqId)
@@ -75,30 +88,45 @@ class ThumbnailService {
                 pending.resolve(response)
             }
         }
+        this.backgroundInFlight.delete(response.id)
         this.workerAssignment.delete(workerIdx)
         this.busy.delete(workerIdx)
         this.processQueue()
     }
 
-    private processQueue() {
-        if (this.queue.length === 0) return
+    private nextItem(): QueueItem | undefined {
+        const item = this.queue.shift()
+        if (item) return item
+        // One worker is always left free, so an edit never waits on previews
+        if (this.backgroundInFlight.size >= this.POOL_SIZE - 1) return undefined
+        const background = this.backgroundQueue.shift()
+        if (background) this.backgroundInFlight.add(background.req.id)
+        return background
+    }
 
-        // Find idle worker
+    private processQueue() {
         for (let i = 0; i < this.POOL_SIZE; i++) {
-            if (!this.busy.has(i) && this.queue.length > 0) {
-                const item = this.queue.shift()! // now genuinely in-flight
-                this.busy.add(i)
-                this.workerAssignment.set(i, item.req.id)
-                this.inFlight.set(item.req.id, { resolve: item.resolve, reject: item.reject })
-                this.workers[i].postMessage(item.req)
-                if (this.queue.length === 0) break
-            }
+            if (this.busy.has(i)) continue
+            const item = this.nextItem() // now genuinely in-flight
+            if (!item) return
+            this.busy.add(i)
+            this.workerAssignment.set(i, item.req.id)
+            this.inFlight.set(item.req.id, { resolve: item.resolve, reject: item.reject })
+            this.workers[i].postMessage(item.req)
         }
     }
 
-    generate(req: ThumbnailRequest): Promise<ThumbnailResponse> {
+    generate(req: ThumbnailRequest, { background, signal }: GenerateOptions = {}): Promise<ThumbnailResponse> {
         return new Promise((resolve, reject) => {
-            this.queue.push({ req, resolve, reject })
+            const queue = background ? this.backgroundQueue : this.queue
+            const item = { req, resolve, reject }
+            queue.push(item)
+            signal?.addEventListener('abort', () => {
+                const index = queue.indexOf(item)
+                if (index === -1) return // already with a worker
+                queue.splice(index, 1)
+                reject(new DOMException('Cancelled', 'AbortError'))
+            })
             this.processQueue()
         })
     }
@@ -110,6 +138,8 @@ class ThumbnailService {
         this.workerAssignment.clear()
         this.busy.clear()
         this.queue = []
+        this.backgroundQueue = []
+        this.backgroundInFlight.clear()
     }
 }
 

@@ -3,6 +3,7 @@ import { useActivePreset } from '@/stores/exportStore'
 import { MARGIN_SIZES } from '@/constants'
 import { resolvePageAspect } from '@/lib/pageLayout'
 import { useUnwrappedRotation } from '@/hooks/useUnwrappedRotation'
+import { usePreviewBlob } from '@/hooks/usePreviewBlob'
 import type { Page } from '@/types'
 
 interface Props {
@@ -10,6 +11,9 @@ interface Props {
     /** Native lazy-loading passthrough — see RotatedImage for why this matters
      * when many of these render at once (Grid/Continuous views). */
     loading?: 'lazy' | 'eager'
+    /** Show a copy no larger than this (px on the long edge) instead of the
+     * full image */
+    maxEdge?: number
 }
 
 /**
@@ -27,7 +31,7 @@ interface Props {
  * to src/lib/pageLayout.ts) with PreviewCanvas keeps all three in sync
  * without duplicating — or risking diverging from — that logic.
  */
-export const PageFramePreview = memo(({ page, loading = 'lazy' }: Props) => {
+export const PageFramePreview = memo(({ page, loading = 'lazy', maxEdge }: Props) => {
     const containerRef = useRef<HTMLDivElement>(null)
     const [containerSize, setContainerSize] = useState({ w: 0, h: 0 })
     const [imageUrl, setImageUrl] = useState<string | null>(null)
@@ -42,13 +46,23 @@ export const PageFramePreview = memo(({ page, loading = 'lazy' }: Props) => {
     // Used ONLY for the CSS transform in the two <img> blocks below.
     const displayRotation = useUnwrappedRotation(page.rotation)
 
-    // Object URL for the full-resolution image
+    // 'original' fit draws the image at its own pixel size, so it needs the
+    // real one. Otherwise the skeleton shows until the copy is ready: the
+    // stored thumbnail can lag behind an edit and show the old pixels.
+    const previewEdge = page.imageFit === 'original' ? undefined : maxEdge
+    const preview = usePreviewBlob(page.imageBlob, previewEdge)
+    const source = previewEdge ? preview : page.imageBlob
+
+    // Object URL for whichever image is being shown
     useEffect(() => {
-        const url = URL.createObjectURL(page.imageBlob)
+        if (!source) {
+            setImageUrl(null)
+            return
+        }
+        const url = URL.createObjectURL(source)
         setImageUrl(url)
-        setLoaded(false)
         return () => URL.revokeObjectURL(url)
-    }, [page.id, page.imageBlob])
+    }, [source])
 
     // Measure our own container — fills whatever slot the parent gives us
     useEffect(() => {
@@ -101,6 +115,7 @@ export const PageFramePreview = memo(({ page, loading = 'lazy' }: Props) => {
                 width: '100%', height: '100%',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 position: 'relative', overflow: 'hidden',
+                contentVisibility: 'auto', // skips painting off-screen pages
             }}
         >
             {!ready ? (
@@ -121,6 +136,7 @@ export const PageFramePreview = memo(({ page, loading = 'lazy' }: Props) => {
                         alt={page.metadata.filename}
                         draggable={false}
                         loading={loading}
+                        decoding="async"
                         onLoad={() => setLoaded(true)}
                         style={{
                             width: isRotated90 ? cardH : cardW,
@@ -162,6 +178,7 @@ export const PageFramePreview = memo(({ page, loading = 'lazy' }: Props) => {
                             alt={page.metadata.filename}
                             draggable={false}
                             loading={loading}
+                            decoding="async"
                             onLoad={() => setLoaded(true)}
                             style={{
                                 width: isRotated90 ? frameH : frameW,

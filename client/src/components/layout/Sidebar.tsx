@@ -1,5 +1,6 @@
 import { memo } from 'react'
 import { Files, FolderOpen, ImagePlus } from 'lucide-react'
+import { SidePanelSlot } from './SidePanelSlot'
 import { useUIStore } from '@/stores/uiStore'
 import { usePagesStore, selectPageCount } from '@/stores/pagesStore'
 import { VirtualizedPageList } from '@/features/pages/VirtualizedPageList'
@@ -21,45 +22,46 @@ interface Props { onImport: () => void }
 export const Sidebar = memo(({ onImport }: Props) => {
   const { isSidebarOpen, sidebarTab, setSidebarTab } = useUIStore()
   const pageCount = usePagesStore(selectPageCount)
-  if (!isSidebarOpen) return null
 
   return (
-    <aside className="sidebar">
-      {/* Tab strip */}
-      <div style={{ padding: '10px 10px 0', flexShrink: 0 }}>
-        <div className="seg-control">
-          {TABS.map(({ id, label, Icon }) => (
-            <Tooltip key={id} content={label} placement="bottom">
-              <button
-                className={cn('seg-tab', sidebarTab === id && 'active')}
-                onClick={() => setSidebarTab(id)}
-              >
-                <Icon size={12} strokeWidth={sidebarTab === id ? 2.5 : 2} />
-                {label}
-                {id === 'pages' && pageCount > 0 && (
-                  <span className="tab-count">{pageCount}</span>
-                )}
-              </button>
-            </Tooltip>
-          ))}
+    <SidePanelSlot open={isSidebarOpen} side="left">
+      <aside className="sidebar">
+        {/* Tab strip */}
+        <div style={{ padding: '10px 10px 0', flexShrink: 0 }}>
+          <div className="seg-control">
+            {TABS.map(({ id, label, Icon }) => (
+              <Tooltip key={id} content={label} placement="bottom">
+                <button
+                  className={cn('seg-tab', sidebarTab === id && 'active')}
+                  onClick={() => setSidebarTab(id)}
+                >
+                  <Icon size={12} strokeWidth={sidebarTab === id ? 2.5 : 2} />
+                  {label}
+                  {id === 'pages' && pageCount > 0 && (
+                    <span className="tab-count">{pageCount}</span>
+                  )}
+                </button>
+              </Tooltip>
+            ))}
+          </div>
         </div>
-      </div>
 
-      {/* Content */}
-      <div style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column', marginTop: 8 }}>
-        {sidebarTab === 'pages' && (
-          pageCount > 0
-            ? <VirtualizedPageList />
-            : <SidebarEmpty
-              icon={<Files size={22} strokeWidth={1.5} />}
-              title="No pages yet"
-              desc="Drop images anywhere or click Import"
-              onImport={onImport}
-            />
-        )}
-        {sidebarTab === 'project' && <ProjectPanel />}
-      </div>
-    </aside>
+        {/* Content */}
+        <div style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column', marginTop: 8 }}>
+          {sidebarTab === 'pages' && (
+            pageCount > 0
+              ? <VirtualizedPageList />
+              : <SidebarEmpty
+                icon={<Files size={22} strokeWidth={1.5} />}
+                title="No pages yet"
+                desc="Drop images anywhere or click Import"
+                onImport={onImport}
+              />
+          )}
+          {sidebarTab === 'project' && <ProjectPanel />}
+        </div>
+      </aside>
+    </SidePanelSlot>
   )
 })
 Sidebar.displayName = 'Sidebar'

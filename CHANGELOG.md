@@ -6,6 +6,17 @@ release below adds functionality or fixes bugs without breaking existing
 usage, so all of them are `MINOR` or `PATCH` bumps against the `1.0.0`
 baseline.
 
+## [2.12.0]
+
+### Changed
+
+- The sidebar and properties panel now slide open and closed. They switch instantly if **Reduce motion** is on in Bindery or your system
+
+### Fixed
+
+- Grid view scrolls much more smoothly with large photos. Its cards now use smaller copies of your images; exports still use the originals
+- Grid and Continuous views no longer make later pages wait longer and longer to appear
+
 ## [2.11.0]
 
 ### Changed

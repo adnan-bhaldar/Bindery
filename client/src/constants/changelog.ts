@@ -10,10 +10,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
-        version: '2.11.0',
+        version: '2.12.0',
         highlights: [
-            'Bindery now opens offline after a single visit',
-            'Resetting your password with a backup code now unlocks sign-in straight away',
+            'The sidebar and properties panel now slide open and closed',
+            'Grid view scrolls much more smoothly with large photos',
+            'Pages in Grid and Continuous views appear sooner',
         ],
     },
 ]
