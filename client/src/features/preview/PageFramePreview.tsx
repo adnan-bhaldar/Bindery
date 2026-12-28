@@ -47,14 +47,18 @@ export const PageFramePreview = memo(({ page, loading = 'lazy', maxEdge }: Props
     const displayRotation = useUnwrappedRotation(page.rotation)
 
     // 'original' fit draws the image at its own pixel size, so it needs the
-    // real one. Otherwise the thumbnail stands in until the copy is ready.
+    // real one. Otherwise the skeleton shows until the copy is ready: the
+    // stored thumbnail can lag behind an edit and show the old pixels.
     const previewEdge = page.imageFit === 'original' ? undefined : maxEdge
     const preview = usePreviewBlob(page.imageBlob, previewEdge)
-    const source = previewEdge ? preview ?? page.thumbnailBlob : page.imageBlob
+    const source = previewEdge ? preview : page.imageBlob
 
     // Object URL for whichever image is being shown
     useEffect(() => {
-        if (!source) return
+        if (!source) {
+            setImageUrl(null)
+            return
+        }
         const url = URL.createObjectURL(source)
         setImageUrl(url)
         return () => URL.revokeObjectURL(url)

@@ -1,11 +1,18 @@
 import { memo } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react'
 import { useSettingsStore } from '@/stores/settingsStore'
 
 interface Props {
     open: boolean
     side: 'left' | 'right'
     children: React.ReactNode
+}
+
+// While the panel is sliding shut it is still in the page, so it's made inert:
+// no clicks, and Tab can't move into it. Reopening mid-slide restores it.
+function PanelContent({ children }: { children: React.ReactNode }) {
+    const isPresent = useIsPresent()
+    return <div inert={!isPresent} style={{ display: 'flex', flexShrink: 0 }}>{children}</div>
 }
 
 // Slides a side panel open and closed. Only the wrapper's width changes: the
@@ -29,7 +36,7 @@ export const SidePanelSlot = memo(({ open, side, children }: Props) => {
                         justifyContent: side === 'left' ? 'flex-end' : 'flex-start',
                     }}
                 >
-                    {children}
+                    <PanelContent>{children}</PanelContent>
                 </motion.div>
             )}
         </AnimatePresence>
