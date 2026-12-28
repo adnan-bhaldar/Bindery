@@ -308,6 +308,11 @@ export const resetPasswordWithBackupCode = async (req, res, next) => {
     user.backupCodes[matchedIndex].used = false;
 
     user.password = newPassword; // pre-save hook re-hashes since password is modified
+    // A valid backup code proves ownership, so lift any login lock left by
+    // earlier wrong passwords. These fields are select:false, but assigning
+    // them still writes them on save().
+    user.failedLoginAttempts = 0;
+    user.lockUntil = null;
     // This flow issues no cookie itself (the user isn't logged in yet after
     // a reset — they log in normally afterward), but any session that was
     // already active before the reset should die here too: a lost/stolen

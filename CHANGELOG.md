@@ -6,6 +6,17 @@ release below adds functionality or fixes bugs without breaking existing
 usage, so all of them are `MINOR` or `PATCH` bumps against the `1.0.0`
 baseline.
 
+## [2.11.0]
+
+### Changed
+
+- The app's files are now all saved for offline use when it is installed or updated, including those for features you haven't opened yet. This makes each update a larger download
+
+### Fixed
+
+- Going offline after a single visit no longer leaves a blank page
+- Resetting your password with a backup code now lifts a login lock, so you can sign in straight away
+
 ## [2.10.0]
 
 ### Added

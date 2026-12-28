@@ -1,7 +1,11 @@
 const CACHE_NAME = 'bindery-__BUILD_ID__'
+// Filled in by the build (vite.config.ts) with every file in dist/assets, so
+// lazy chunks and workers are available offline before they are first used
+const BUILD_ASSETS = [/* __BUILD_ASSETS__ */]
 const STATIC_ASSETS = [
     '/',
     '/index.html',
+    '/manifest.json',
     '/icons/favicon.svg',
     '/icons/icon-192.png',
     '/icons/icon-512.png',
@@ -10,7 +14,7 @@ const STATIC_ASSETS = [
 // Install — cache static shell
 self.addEventListener('install', (e) => {
     e.waitUntil(
-        caches.open(CACHE_NAME).then(cache => cache.addAll(STATIC_ASSETS))
+        caches.open(CACHE_NAME).then(cache => cache.addAll([...STATIC_ASSETS, ...BUILD_ASSETS]))
     )
     self.skipWaiting()
 })
@@ -38,9 +42,11 @@ self.addEventListener('fetch', (e) => {
     // that's fetched successfully at least once — including ones added
     // later that aren't in STATIC_ASSETS yet — gets opportunistically
     // cached for next time, the same way JS/CSS assets already do.
-    if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/') || url.pathname.endsWith('.js') || url.pathname.endsWith('.css')) {
+    if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/') || url.pathname === '/manifest.json' || url.pathname.endsWith('.js') || url.pathname.endsWith('.css')) {
         e.respondWith(
-            caches.match(request).then(cached => {
+            // ignoreVary: the page may send an Origin header that the
+            // precache request did not, which must not count as a miss
+            caches.match(request, { ignoreVary: true }).then(cached => {
                 if (cached) return cached
                 return fetch(request).then(response => {
                     if (response.ok) {
