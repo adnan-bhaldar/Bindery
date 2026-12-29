@@ -15,6 +15,10 @@ interface GenerateOptions {
     signal?: AbortSignal
 }
 
+// Far longer than even a very large photo takes to resize, so only a worker
+// that has stopped responding ever reaches it
+const REQUEST_TIMEOUT_MS = 60_000
+
 class ThumbnailService {
     private workers: Worker[] = []
     private queue: QueueItem[] = []
@@ -45,6 +49,8 @@ class ThumbnailService {
     private workerAssignment = new Map<number, string>()
     private busy = new Set<number>()
     private readonly POOL_SIZE = 4
+    // Running timeout for each busy worker index
+    private timers = new Map<number, ReturnType<typeof setTimeout>>()
 
     constructor() {
         this.initPool()
@@ -52,45 +58,54 @@ class ThumbnailService {
 
     private initPool() {
         for (let i = 0; i < this.POOL_SIZE; i++) {
-            const worker = new Worker(
-                new URL('../workers/thumbnail.worker.ts', import.meta.url),
-                { type: 'module' }
-            )
-            worker.onmessage = (e: MessageEvent<ThumbnailResponse>) => {
-                this.handleResponse(i, e.data)
-            }
-            worker.onerror = (e) => {
-                console.error(`[ThumbnailWorker ${i}] error:`, e)
-                const reqId = this.workerAssignment.get(i)
-                if (reqId) {
-                    this.backgroundInFlight.delete(reqId)
-                    const pending = this.inFlight.get(reqId)
-                    if (pending) {
-                        this.inFlight.delete(reqId)
-                        pending.reject(new Error(e.message || 'Thumbnail worker crashed'))
-                    }
-                    this.workerAssignment.delete(i)
-                }
-                this.busy.delete(i)
-                this.processQueue()
-            }
-            this.workers.push(worker)
+            this.workers[i] = this.createWorker(i)
         }
     }
 
-    private handleResponse(workerIdx: number, response: ThumbnailResponse) {
-        const pending = this.inFlight.get(response.id)
-        if (pending) {
-            this.inFlight.delete(response.id)
-            if (response.error) {
-                pending.reject(new Error(response.error))
-            } else {
-                pending.resolve(response)
-            }
+    private createWorker(i: number): Worker {
+        const worker = new Worker(
+            new URL('../workers/thumbnail.worker.ts', import.meta.url),
+            { type: 'module' }
+        )
+        // A replaced worker may still have an event on the way. It must not
+        // touch whatever its replacement is doing.
+        worker.onmessage = (e: MessageEvent<ThumbnailResponse>) => {
+            if (this.workers[i] !== worker) return
+            if (e.data.id !== this.workerAssignment.get(i)) return
+            const pending = this.release(i)
+            if (e.data.error) pending?.reject(new Error(e.data.error))
+            else pending?.resolve(e.data)
+            this.processQueue()
         }
-        this.backgroundInFlight.delete(response.id)
-        this.workerAssignment.delete(workerIdx)
-        this.busy.delete(workerIdx)
+        worker.onerror = (e) => {
+            if (this.workers[i] !== worker) return
+            console.error(`[ThumbnailWorker ${i}] error:`, e)
+            this.release(i)?.reject(new Error(e.message || 'Thumbnail worker crashed'))
+            this.processQueue()
+        }
+        return worker
+    }
+
+    // Frees a worker slot and hands back the promise it was working on
+    private release(i: number) {
+        clearTimeout(this.timers.get(i))
+        this.timers.delete(i)
+        this.busy.delete(i)
+
+        const id = this.workerAssignment.get(i)
+        if (id === undefined) return undefined
+        this.workerAssignment.delete(i)
+        this.backgroundInFlight.delete(id)
+        const pending = this.inFlight.get(id)
+        this.inFlight.delete(id)
+        return pending
+    }
+
+    private handleTimeout(i: number) {
+        console.error(`[ThumbnailWorker ${i}] stopped responding, replacing it`)
+        this.workers[i].terminate()
+        this.workers[i] = this.createWorker(i)
+        this.release(i)?.reject(new Error('Thumbnail worker timed out'))
         this.processQueue()
     }
 
@@ -112,6 +127,7 @@ class ThumbnailService {
             this.busy.add(i)
             this.workerAssignment.set(i, item.req.id)
             this.inFlight.set(item.req.id, { resolve: item.resolve, reject: item.reject })
+            this.timers.set(i, setTimeout(() => this.handleTimeout(i), REQUEST_TIMEOUT_MS))
             this.workers[i].postMessage(item.req)
         }
     }
@@ -133,6 +149,8 @@ class ThumbnailService {
 
     terminate() {
         this.workers.forEach(w => w.terminate())
+        this.timers.forEach(timer => clearTimeout(timer))
+        this.timers.clear()
         this.workers = []
         this.inFlight.clear()
         this.workerAssignment.clear()
