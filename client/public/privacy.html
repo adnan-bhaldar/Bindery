@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Privacy Policy – Bindery</title>
+    <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
+    <script>
+        // Same theme choice as the app
+        (() => {
+            let theme = 'system';
+            try { theme = JSON.parse(localStorage.getItem('bindery:theme'))?.state?.theme ?? 'system'; } catch { }
+            if (theme === 'system') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            document.documentElement.classList.add('theme-' + theme);
+        })();
+    </script>
+    <style>
+        :root {
+            color-scheme: dark;
+            --bg: #0d0d14;
+            --card: #23233a;
+            --tx1: #eeeeff;
+            --tx2: rgba(200, 200, 235, .68);
+            --line: rgba(140, 140, 210, .2)
+        }
+
+        html.theme-light {
+            color-scheme: light;
+            --bg: #f4f4f8;
+            --card: #fff;
+            --tx1: #1a1a2e;
+            --tx2: rgba(35, 35, 70, .72);
+            --line: rgba(80, 80, 150, .2)
+        }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--tx2);
+            font: 14px/1.7 Inter, system-ui, -apple-system, sans-serif
+        }
+
+        main {
+            max-width: 42rem;
+            margin: 0 auto;
+            padding: 2.5rem 1.25rem
+        }
+
+        header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 2rem;
+            color: var(--tx1);
+            font-weight: 700;
+            font-size: 16px
+        }
+
+        header img {
+            width: 32px;
+            height: 32px
+        }
+
+        header a {
+            margin-left: auto;
+            padding: 7px 14px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #6366f1, #8b5cf6);
+            color: #fff;
+            font-size: 12.5px;
+            font-weight: 600;
+            text-decoration: none
+        }
+
+        h1 {
+            margin: 0;
+            color: var(--tx1);
+            font-size: 28px;
+            letter-spacing: -.5px
+        }
+
+        h2 {
+            margin: 0 0 .4rem;
+            color: var(--tx1);
+            font-size: 15px
+        }
+
+        section {
+            margin-top: 12px;
+            padding: 18px 20px;
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: 16px
+        }
+
+        section p {
+            margin: 0
+        }
+
+        section a {
+            color: #8b5cf6
+        }
+    </style>
+</head>
+
+<body>
+    <main>
+        <header><img src="/icons/favicon.svg" alt="">Bindery<a href="/">Open app</a></header>
+        <h1>Bindery Privacy Policy</h1>
+        <p>Last updated: 31 December 2026</p>
+
+        <section>
+            <h2>Your files stay on your device</h2>
+            <p>Images, PDFs, projects, extracted text and exported documents are processed and stored on your device.
+                Bindery does not upload them.</p>
+        </section>
+        <section>
+            <h2>Optional account</h2>
+            <p>You can use Bindery without an account. If you create one, our server stores your email address, your
+                username (if you give one), a hashed version of your password and backup codes, and the app settings you
+                choose to save. This is used only to sign you in and sync your settings.</p>
+        </section>
+        <section>
+            <h2>Network requests</h2>
+            <p>The app is hosted on Vercel, which may log technical data such as your IP address. The server also uses
+                IP addresses to limit repeated requests. The text recognition (OCR) feature downloads its engine and
+                language files from the jsDelivr network, which receives your IP address. Your pages are not sent to it.
+                Fonts are loaded from Google Fonts, which also receives your IP address.</p>
+        </section>
+        <section>
+            <h2>No tracking</h2>
+            <p>Bindery has no advertising or analytics, and we do not sell your data.</p>
+        </section>
+        <section>
+            <h2>Deleting your data</h2>
+            <p>You can delete your account from the account settings in the app. Data stored on your device can be
+                removed by clearing the app's storage.</p>
+        </section>
+        <section>
+            <h2>Contact</h2>
+            <p>Questions: <a href="https://github.com/adnan-bhaldar/Bindery/issues">open an issue on GitHub</a>. Please
+                do not post personal information there.</p>
+        </section>
+    </main>
+</body>
+
+</html>
