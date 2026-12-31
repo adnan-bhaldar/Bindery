@@ -1,4 +1,5 @@
 {
+    "id": "/",
     "name": "Bindery",
     "short_name": "Bindery",
     "description": "Professional image to PDF converter — works entirely offline",
@@ -23,38 +24,29 @@
             "src": "/icons/icon-192.png",
             "sizes": "192x192",
             "type": "image/png",
-            "purpose": "any maskable"
+            "purpose": "any"
         },
         {
             "src": "/icons/icon-512.png",
             "sizes": "512x512",
             "type": "image/png",
-            "purpose": "any maskable"
-        }
-    ],
-    "screenshots": [],
-    "shortcuts": [
-        {
-            "name": "Import Images",
-            "short_name": "Import",
-            "url": "/?action=import",
-            "icons": [
-                {
-                    "src": "/icons/icon-192.png",
-                    "sizes": "192x192"
-                }
-            ]
+            "purpose": "any"
         },
         {
-            "name": "New Project",
-            "short_name": "New",
-            "url": "/?action=new",
-            "icons": [
-                {
-                    "src": "/icons/icon-192.png",
-                    "sizes": "192x192"
-                }
-            ]
+            "src": "/icons/icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
         }
-    ]
+    ],
+    "lang": "en",
+    "scope": "/",
+    "dir": "ltr",
+    "display_override": [
+        "standalone"
+    ],
+    "launch_handler": {
+        "client_mode": "focus-existing"
+    },
+    "prefer_related_applications": false
 }

@@ -57,6 +57,14 @@
   <link rel="apple-touch-icon" sizes="192x192" href="/icons/icon-192.png" />
   <link rel="manifest" href="/manifest.json" />
 
+  <!-- Register the service worker early, so tools like PWABuilder can find it.
+       Production only; usePWA.ts handles updates and offline status. -->
+  <script>
+    if ('serviceWorker' in navigator && !['localhost', '127.0.0.1'].includes(location.hostname)) {
+      navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => { });
+    }
+  </script>
+
   <!-- Prevent FOUC by applying theme immediately -->
   <script>
     (() => {
